@@ -1068,6 +1068,276 @@ export default function Home() {
       rows
     );
   }
+  
+  // TAMBRA FINANCIAL PDF REPORT
+  function downloadFinancialPdf() {
+    if (!validFinanceDateRange) {
+      setStatus('Please select a valid report date range.');
+      return;
+    }
+
+    const escapeHtml = (value: unknown) =>
+      String(value ?? '').replace(/[&<>"']/g, char => {
+        const entities: Record<string, string> = {
+          '&': '&amp;',
+          '<': '&lt;',
+          '>': '&gt;',
+          '"': '&quot;',
+          "'": '&#39;'
+        };
+        return entities[char];
+      });
+
+    const paymentRows = filteredPayments.map(payment => {
+      const order = financeOrders.find(
+        item => item.id === payment.order_id
+      );
+
+      return `
+        <tr>
+          <td>${escapeHtml(payment.received_at?.slice(0, 10))}</td>
+          <td>${escapeHtml(order?.order_number || 'Unavailable')}</td>
+          <td>${escapeHtml(getCustomerName(payment.customer_id))}</td>
+          <td>${escapeHtml(payment.method)}</td>
+          <td class="amount">${money(Number(payment.amount_lkr || 0))}</td>
+          <td>${escapeHtml(payment.reference || '-')}</td>
+        </tr>
+      `;
+    }).join('');
+
+    const expenseRows = filteredExpenses.map(expense => `
+      <tr>
+        <td>${escapeHtml(expense.expense_date)}</td>
+        <td>${escapeHtml(expense.category)}</td>
+        <td>${escapeHtml(expense.description)}</td>
+        <td class="amount">${money(Number(expense.amount_lkr || 0))}</td>
+        <td>${escapeHtml(expense.reference || '-')}</td>
+      </tr>
+    `).join('');
+
+    const categoryRows = expenseCategoryTotals.map(item => `
+      <tr>
+        <td>${escapeHtml(item.category)}</td>
+        <td class="amount">${money(item.total)}</td>
+        <td class="amount">
+          ${filteredExpenseTotal > 0
+            ? ((item.total / filteredExpenseTotal) * 100).toFixed(1)
+            : '0.0'}%
+        </td>
+      </tr>
+    `).join('');
+
+    const outstandingRows = financeOrders
+      .filter(order => getBalance(order) > 0)
+      .map(order => `
+        <tr>
+          <td>${escapeHtml(order.order_number)}</td>
+          <td>${escapeHtml(getCustomerName(order.customer_id || null))}</td>
+          <td>${escapeHtml(order.product_name || 'Garment order')}</td>
+          <td class="amount">${money(orderValue(order))}</td>
+          <td class="amount">${money(getPaidAmount(order.id))}</td>
+          <td class="amount">${money(getBalance(order))}</td>
+        </tr>
+      `).join('');
+
+    const reportHtml = `
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <meta charset="UTF-8">
+        <title>TAMBRA Financial Report</title>
+        <style>
+          body {
+            font-family: Arial, sans-serif;
+            color: #292524;
+            padding: 25px;
+            font-size: 12px;
+          }
+          h1 {
+            margin: 0;
+            font-size: 28px;
+            letter-spacing: 4px;
+          }
+          h2 {
+            font-size: 17px;
+            margin-top: 30px;
+            border-bottom: 2px solid #92400e;
+            padding-bottom: 7px;
+          }
+          .subtitle {
+            color: #78716c;
+            margin-top: 5px;
+          }
+          .summary {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+            margin-top: 22px;
+          }
+          .summary-card {
+            border: 1px solid #d6d3d1;
+            border-radius: 8px;
+            padding: 12px;
+          }
+          .summary-card p {
+            margin: 0 0 8px;
+            color: #78716c;
+          }
+          .summary-card strong {
+            font-size: 15px;
+          }
+          table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 12px;
+          }
+          th, td {
+            border: 1px solid #d6d3d1;
+            padding: 8px;
+            text-align: left;
+          }
+          th {
+            background: #f5f5f4;
+          }
+          .amount {
+            text-align: right;
+            white-space: nowrap;
+          }
+          .note {
+            margin-top: 20px;
+            color: #78716c;
+            font-size: 10px;
+          }
+          .empty {
+            color: #78716c;
+            padding: 10px 0;
+          }
+          @media print {
+            body { padding: 0; }
+            h2 { break-after: avoid; }
+            tr, .summary-card { break-inside: avoid; }
+            @page {
+              size: A4 landscape;
+              margin: 12mm;
+            }
+          }
+        </style>
+      </head>
+      <body>
+        <h1>TAMBRA</h1>
+        <p class="subtitle">PRODUCTION OS · FINANCIAL REPORT</p>
+
+        <p>
+          <strong>Report period:</strong>
+          ${escapeHtml(financeStartDate)} to ${escapeHtml(financeEndDate)}
+        </p>
+        <p>
+          <strong>Generated:</strong>
+          ${escapeHtml(new Date().toLocaleString('en-LK'))}
+        </p>
+
+        <div class="summary">
+          <div class="summary-card">
+            <p>Payments received in selected period</p>
+            <strong>${money(filteredPaymentTotal)}</strong>
+          </div>
+          <div class="summary-card">
+            <p>Expenses in selected period</p>
+            <strong>${money(filteredExpenseTotal)}</strong>
+          </div>
+          <div class="summary-card">
+            <p>Cash movement in selected period</p>
+            <strong>${money(filteredPaymentTotal - filteredExpenseTotal)}</strong>
+          </div>
+          <div class="summary-card">
+            <p>Total order value</p>
+            <strong>${money(totalOrderValue)}</strong>
+          </div>
+          <div class="summary-card">
+            <p>Total payments received</p>
+            <strong>${money(totalReceived)}</strong>
+          </div>
+          <div class="summary-card">
+            <p>Current outstanding balance</p>
+            <strong>${money(totalOutstanding)}</strong>
+          </div>
+        </div>
+
+        <h2>Expense Category Breakdown</h2>
+        ${categoryRows
+          ? `<table>
+              <thead><tr>
+                <th>Category</th>
+                <th class="amount">Total</th>
+                <th class="amount">Percentage</th>
+              </tr></thead>
+              <tbody>${categoryRows}</tbody>
+            </table>`
+          : '<p class="empty">No expenses in this period.</p>'}
+
+        <h2>Customer Outstanding Balances</h2>
+        ${outstandingRows
+          ? `<table>
+              <thead><tr>
+                <th>Order</th><th>Customer</th><th>Product</th>
+                <th class="amount">Order Total</th>
+                <th class="amount">Paid</th>
+                <th class="amount">Outstanding</th>
+              </tr></thead>
+              <tbody>${outstandingRows}</tbody>
+            </table>`
+          : '<p class="empty">No outstanding customer balances.</p>'}
+
+        <h2>Payment Details</h2>
+        ${paymentRows
+          ? `<table>
+              <thead><tr>
+                <th>Date</th><th>Order</th><th>Customer</th>
+                <th>Method</th><th class="amount">Amount</th><th>Reference</th>
+              </tr></thead>
+              <tbody>${paymentRows}</tbody>
+            </table>`
+          : '<p class="empty">No payments in this period.</p>'}
+
+        <h2>Expense Details</h2>
+        ${expenseRows
+          ? `<table>
+              <thead><tr>
+                <th>Date</th><th>Category</th><th>Description</th>
+                <th class="amount">Amount</th><th>Reference</th>
+              </tr></thead>
+              <tbody>${expenseRows}</tbody>
+            </table>`
+          : '<p class="empty">No expenses in this period.</p>'}
+
+        <p class="note">
+          Cash movement means payments received minus recorded expenses.
+          It is not the same as accounting profit.
+          Outstanding balances show the current position across all loaded orders.
+        </p>
+      </body>
+      </html>
+    `;
+
+    const reportWindow = window.open('', '_blank');
+
+    if (!reportWindow) {
+      setStatus('The PDF window was blocked. Allow pop-ups and try again.');
+      return;
+    }
+
+    reportWindow.document.open();
+    reportWindow.document.write(reportHtml);
+    reportWindow.document.close();
+
+    reportWindow.onload = () => {
+      reportWindow.focus();
+      reportWindow.print();
+    };
+
+    setStatus('Financial report opened. Choose Save as PDF.');
+  }
+
 
   // RECORD CUSTOMER PAYMENT
   async function recordPayment(e: React.FormEvent) {
