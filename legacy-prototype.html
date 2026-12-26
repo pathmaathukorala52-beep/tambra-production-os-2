@@ -1,0 +1,2130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#090d16" />
+  <meta name="description" content="TAMBRA apparel production management prototype for Sri Lanka." />
+  <title>T-Shirt Production OS — Sri Lanka (Rs.) + 5 Autocrat PDFs</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- jsPDF for real browser .pdf file generation without window.print() -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #090d16;
+    }
+    .app-scroll::-webkit-scrollbar {
+      width: 4px;
+      height: 4px;
+    }
+    .app-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .app-scroll::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex items-center justify-center sm:p-5 bg-slate-950 text-slate-900">
+
+  <!-- Mobile App Shell -->
+  <div class="w-full sm:max-w-6xl h-[100dvh] sm:h-[min(940px,calc(100dvh-40px))] bg-slate-50 sm:rounded-[28px] sm:border-[6px] sm:border-slate-800 shadow-2xl flex flex-col overflow-hidden relative">
+
+    <!-- Top Header & Role Isolation Switcher -->
+    <header class="bg-slate-900 text-white px-4 pt-3 pb-3 shrink-0 z-20 shadow-md">
+      <div class="flex items-center justify-between mb-2.5">
+        <div class="flex items-center gap-2">
+          <div class="w-8 h-8 rounded-xl bg-indigo-500 flex items-center justify-center shadow-inner">
+            <i data-lucide="layers" class="w-4 h-4 text-white"></i>
+          </div>
+          <div>
+            <h1 class="text-sm font-bold tracking-tight leading-none">T-Shirt Production OS</h1>
+            <p class="text-[10px] text-slate-400 mt-0.5">Sri Lanka Edition (Rs.) • 5 Autocrat PDFs</p>
+          </div>
+        </div>
+        <span class="text-[10px] font-bold text-emerald-300 bg-emerald-950/80 border border-emerald-700/60 px-2 py-0.5 rounded-full">LKR (Rs.)</span>
+      </div>
+
+      <!-- Role Switcher -->
+      <div class="bg-slate-800 p-1 rounded-xl flex items-center gap-1 border border-slate-700/70">
+        <button
+          id="role-owner-btn"
+          onclick="setRole('owner')"
+          class="flex-1 py-1.5 px-2.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-all bg-indigo-600 text-white shadow"
+        >
+          <i data-lucide="shield-check" class="w-3.5 h-3.5"></i>
+          Owner View
+        </button>
+        <button
+          id="role-floor-btn"
+          onclick="setRole('floor')"
+          class="flex-1 py-1.5 px-2.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-all text-slate-300 hover:text-white"
+        >
+          <i data-lucide="factory" class="w-3.5 h-3.5"></i>
+          Floor View
+        </button>
+      </div>
+
+      <div class="flex items-center justify-between gap-2 px-3 py-2 bg-slate-800 border-t border-slate-700">
+        <div class="min-w-0"><p class="text-[10px] text-slate-300 font-semibold">LOCAL PROTOTYPE • DATA SAVED ON THIS DEVICE</p><p id="save-status" class="text-[9px] text-emerald-300">Autosave ready</p></div>
+        <div class="flex gap-1.5 shrink-0">
+          <button onclick="exportBackup()" class="px-2.5 py-1.5 rounded-lg bg-slate-700 text-white text-[10px] font-bold">Export backup</button>
+          <button onclick="document.getElementById('import-backup').click()" class="px-2.5 py-1.5 rounded-lg bg-indigo-600 text-white text-[10px] font-bold">Import</button>
+          <input id="import-backup" type="file" accept="application/json,.json" class="hidden" onchange="importBackup(event)" />
+        </div>
+      </div>
+
+      <!-- Floor Isolation Banner -->
+      <div id="floor-banner" class="hidden mt-2 bg-amber-500/15 border border-amber-500/40 rounded-lg px-2.5 py-1.5 flex items-center gap-2 text-[11px] text-amber-200">
+        <i data-lucide="eye-off" class="w-3.5 h-3.5 text-amber-400 shrink-0"></i>
+        <span><strong>Floor Isolation Active:</strong> Receipt #1 locked; customer contacts & pricing stripped from Floor PDFs.</span>
+      </div>
+    </header>
+
+    <!-- Toast Notifications -->
+    <div id="toast-container" class="absolute top-28 left-3 right-3 z-50 pointer-events-none flex flex-col gap-2"></div>
+
+    <!-- Main Scrollable Viewport -->
+    <main id="main-content" class="flex-1 overflow-y-auto app-scroll p-3.5 pb-24 space-y-3.5">
+      <!-- Dynamic Content -->
+    </main>
+
+    <!-- Bottom Navigation Bar (4 Core Tabs) -->
+    <nav class="bg-white border-t border-slate-200 px-1.5 py-1.5 shrink-0 z-20 flex items-center justify-around shadow-[0_-4px_12px_rgba(0,0,0,0.04)]">
+      <button onclick="switchTab('production')" id="nav-production" class="nav-btn flex-1 py-1.5 rounded-xl flex flex-col items-center gap-0.5 text-indigo-600 transition-colors">
+        <div class="relative">
+          <i data-lucide="git-branch" class="w-5 h-5"></i>
+          <span id="badge-production" class="absolute -top-1.5 -right-2.5 bg-amber-500 text-white text-[9px] font-bold px-1.5 rounded-full">0</span>
+        </div>
+        <span class="text-[10px] font-semibold">Board</span>
+      </button>
+
+      <button onclick="switchTab('hold')" id="nav-hold" class="nav-btn flex-1 py-1.5 rounded-xl flex flex-col items-center gap-0.5 text-slate-500 hover:text-slate-800 transition-colors">
+        <div class="relative">
+          <i data-lucide="lock" class="w-5 h-5"></i>
+          <span id="badge-hold" class="absolute -top-1.5 -right-2.5 bg-rose-500 text-white text-[9px] font-bold px-1.5 rounded-full">0</span>
+        </div>
+        <span class="text-[10px] font-semibold">Hold/Dispatch</span>
+      </button>
+
+      <button onclick="switchTab('intake')" id="nav-intake" class="nav-btn flex-1 py-1.5 rounded-xl flex flex-col items-center gap-0.5 text-slate-500 hover:text-slate-800 transition-colors">
+        <div class="relative">
+          <i data-lucide="file-plus-2" class="w-5 h-5"></i>
+        </div>
+        <span class="text-[10px] font-semibold">Intake</span>
+      </button>
+
+      <button onclick="switchTab('ledgers')" id="nav-ledgers" class="nav-btn flex-1 py-1.5 rounded-xl flex flex-col items-center gap-0.5 text-slate-500 hover:text-slate-800 transition-colors">
+        <div class="relative">
+          <i data-lucide="wallet" class="w-5 h-5"></i>
+        </div>
+        <span class="text-[10px] font-semibold">Ledgers (Rs.)</span>
+      </button>
+    </nav>
+
+    <!-- Full-Height Modal Drawer (5 Autocrat PDFs Suite & Rework Loop) -->
+    <div id="modal-backdrop" class="hidden absolute inset-0 bg-slate-950/80 backdrop-blur-xs z-40 flex items-end sm:items-center justify-center p-2 sm:p-2.5">
+      <div id="modal-content" class="bg-white w-full rounded-2xl shadow-2xl overflow-hidden h-[92%] flex flex-col">
+        <!-- Injected Dynamically -->
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. STATE & SRI LANKAN SAMPLE ORDERS (LKR / Rs.)
+    // =========================================================================
+    let currentRole = 'owner'; // 'owner' | 'floor'
+    let activeTab = 'production'; // 'production' | 'hold' | 'intake' | 'ledgers'
+    let trackFilter = 'ALL'; // 'ALL' | 'Embroidery' | 'DTF' | 'None'
+    let orderSearch = '';
+    const STORAGE_KEY = 'tshirt-production-os-v2';
+
+    function persistData() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({ orders, intakeForm, savedAt: new Date().toISOString() }));
+        const status = document.getElementById('save-status');
+        if (status) status.textContent = 'Saved locally • ' + new Date().toLocaleTimeString();
+      } catch (err) {
+        const status = document.getElementById('save-status');
+        if (status) status.textContent = 'Save unavailable — export a backup';
+      }
+    }
+
+    function restoreData() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return;
+        const saved = JSON.parse(raw);
+        if (saved && Array.isArray(saved.orders) && saved.orders.every(o => o && typeof o.id === 'string')) orders = saved.orders;
+        if (saved && saved.intakeForm && typeof saved.intakeForm === 'object') intakeForm = { ...intakeForm, ...saved.intakeForm };
+      } catch (err) { console.warn('Saved data could not be restored.', err); }
+    }
+
+    function exportBackup() {
+      const payload = { app: 'T-Shirt Production OS', version: 2, exportedAt: new Date().toISOString(), orders, intakeForm };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href = url; a.download = 'tshirt-production-backup-' + new Date().toISOString().slice(0,10) + '.json'; a.click();
+      URL.revokeObjectURL(url); showToast('Backup exported. Store it somewhere safe.', 'success');
+    }
+
+    function importBackup(event) {
+      const file = event.target.files && event.target.files[0]; if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const data = JSON.parse(reader.result);
+          if (!Array.isArray(data.orders) || !data.orders.every(o => o && typeof o.id === 'string' && Number.isFinite(Number(o.qty)))) throw new Error('Invalid backup structure');
+          if (!confirm('Replace the current device data with ' + data.orders.length + ' imported orders? Export a backup first if needed.')) return;
+          orders = data.orders; if (data.intakeForm) intakeForm = { ...intakeForm, ...data.intakeForm };
+          persistData(); renderApp(); showToast('Backup imported successfully.', 'success');
+        } catch (err) { showToast('Import failed: invalid or damaged backup.', 'error'); }
+        event.target.value = '';
+      };
+      reader.readAsText(file);
+    }
+
+    function escapeHtml(value) {
+      return String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+    }
+
+    // Intake Form Draft State
+    let intakeForm = {
+      customerName: 'Negombo Ocean Resort',
+      phone: '+94 77 512 9044',
+      fabricColor: 'Navy Blue',
+      gsm: 200,
+      sizes: { S: 10, M: 20, L: 20, XL: 8, '2XL': 2 }, // Total = 60 pcs
+      speed: 'Regular', // 'Regular' (8d, 50/50) | 'Flash' (4-5d, 75/25)
+      decoration: 'Embroidery', // 'Embroidery' | 'DTF' | 'None'
+      unitPrice: 1850, // Rs. 1,850 per shirt
+      depositVerified: true
+    };
+
+    // Pre-populated Realistic Sri Lankan Sample Orders
+    let orders = [
+      {
+        id: 'ORD-1041',
+        trelloCardId: 'TR-8841',
+        customerName: 'Colombo Corporate Tees',
+        phone: '+94 77 234 8891',
+        fabricColor: 'Midnight Navy',
+        qty: 50,
+        sizes: { S: 8, M: 18, L: 14, XL: 7, '2XL': 3 },
+        gsm: 200,
+        fabricBuyKg: 13.5,
+        speed: 'Regular',
+        slaDays: '8d',
+        decoration: 'Embroidery',
+        unitPrice: 1950,
+        totalAmount: 97500,
+        depositPct: 50,
+        depositPaid: 48750,
+        balanceDue: 48750,
+        status: 'PRODUCTION',
+        trackStages: ['Cutting', 'Embroidery Dept', 'Sewing & Packing'],
+        currentStageIdx: 1, // In Embroidery Dept
+        dtfPrintDone: false,
+        fulfillmentType: 'Pending Call',
+        driver: 'Customer',
+        balancePaidInFull: false,
+        dispatchSynced: false,
+        reworks: [],
+        cycle: 'Cycle 1 (1st–15th)',
+        payouts: {
+          materials: 35100, // 13.5 kg @ Rs. 2,600/kg
+          dtf: 0,
+          embroidery: 11000, // 50 pcs @ Rs. 220/pc
+          sewing: 14000, // 50 pcs @ Rs. 280/pc
+          driverFee: 0
+        }
+      },
+      {
+        id: 'ORD-1042',
+        trelloCardId: 'TR-8842',
+        customerName: 'Kandy Run Club',
+        phone: '+94 71 892 1044',
+        fabricColor: 'Jet Black',
+        qty: 40,
+        sizes: { S: 6, M: 14, L: 12, XL: 6, '2XL': 2 },
+        gsm: 180,
+        fabricBuyKg: 9.5,
+        speed: 'Flash',
+        slaDays: '4-5d',
+        decoration: 'DTF',
+        unitPrice: 1750,
+        totalAmount: 70000,
+        depositPct: 75,
+        depositPaid: 52500,
+        balanceDue: 17500,
+        status: 'HOLD', // Sitting in Hold Gate
+        trackStages: ['Cutting + DTF Press', 'Sewing, QC & Packing'],
+        currentStageIdx: 2,
+        dtfPrintDone: true,
+        fulfillmentType: 'Pending Call',
+        driver: 'Customer',
+        balancePaidInFull: false,
+        dispatchSynced: false,
+        reworks: [],
+        cycle: 'Cycle 1 (1st–15th)',
+        payouts: {
+          materials: 24700, // 9.5 kg @ Rs. 2,600/kg
+          dtf: 10000, // 40 pcs @ Rs. 250/pc (Paid PER ORDER)
+          embroidery: 0,
+          sewing: 11200, // 40 pcs @ Rs. 280/pc
+          driverFee: 0
+        }
+      },
+      {
+        id: 'ORD-1043',
+        trelloCardId: 'TR-8843',
+        customerName: 'Galle Surf Co',
+        phone: '+94 76 419 7720',
+        fabricColor: 'Ocean Teal',
+        qty: 80,
+        sizes: { S: 10, M: 25, L: 25, XL: 15, '2XL': 5 },
+        gsm: 220,
+        fabricBuyKg: 22.5,
+        speed: 'Regular',
+        slaDays: '8d',
+        decoration: 'None',
+        unitPrice: 1450,
+        totalAmount: 116000,
+        depositPct: 50,
+        depositPaid: 58000,
+        balanceDue: 58000,
+        status: 'PRODUCTION',
+        trackStages: ['Cutting (Plain)', 'Sewing & Packing'],
+        currentStageIdx: 0, // In Cutting (Plain)
+        dtfPrintDone: false,
+        fulfillmentType: 'Pending Call',
+        driver: 'Customer',
+        balancePaidInFull: false,
+        dispatchSynced: false,
+        reworks: [],
+        cycle: 'Cycle 2 (16th–End)',
+        payouts: {
+          materials: 58500, // 22.5 kg @ Rs. 2,600/kg
+          dtf: 0,
+          embroidery: 0,
+          sewing: 22400, // 80 pcs @ Rs. 280/pc
+          driverFee: 0
+        }
+      }
+    ];
+
+    // =========================================================================
+    // 2. MATH, CURRENCY & 5-PDF METADATA ENGINE
+    // =========================================================================
+
+    function formatRs(amount) {
+      const val = Math.round(Number(amount || 0));
+      const absFormatted = Math.abs(val).toLocaleString('en-LK');
+      return val < 0 ? `-Rs. ${absFormatted}` : `Rs. ${absFormatted}`;
+    }
+
+    /**
+     * Master Sheet GSM kg & SLA Math:
+     * - 0.5 kg step roundup + 5% waste allowance
+     * - Regular (8d): 50% / 50%
+     * - Flash (4-5d): 75% / 25%
+     */
+    function getIntakeStats() {
+      const qty = Object.values(intakeForm.sizes).reduce((acc, v) => acc + (Number(v) || 0), 0);
+      const isMoqValid = qty >= 15;
+
+      // Base garment weight factor scales with GSM (approx 0.245 kg/shirt at 200 GSM)
+      const kgPerShirt = 0.245 * (intakeForm.gsm / 200);
+      const rawKgWithWaste = qty * kgPerShirt * 1.05;
+      const fabricBuyKg = qty === 0 ? 0 : Math.ceil(rawKgWithWaste * 2) / 2;
+
+      const totalAmount = qty * (Number(intakeForm.unitPrice) || 0);
+      const depositPct = intakeForm.speed === 'Regular' ? 50 : 75;
+      const balancePct = 100 - depositPct;
+      const depositAmount = Math.round(totalAmount * (depositPct / 100));
+      const balanceAmount = totalAmount - depositAmount;
+
+      const fifthSlot = intakeForm.decoration === 'Embroidery'
+        ? { slot: 5, name: '5. Embroidery PDF', status: 'GENERATED', access: 'Floor Copy' }
+        : intakeForm.decoration === 'DTF'
+        ? { slot: 5, name: '5. DTF PDF', status: 'GENERATED', access: 'Floor Copy' }
+        : { slot: 5, name: '5. Decoration (Skipped for Track C)', status: 'SKIPPED', access: 'Track C: Plain' };
+
+      const docSlots = [
+        { slot: 1, name: '1. Receipt', status: 'GENERATED', access: 'Owner Only' },
+        { slot: 2, name: `2. Material Buy (${fabricBuyKg.toFixed(1)}kg)`, status: 'GENERATED', access: 'Floor Copy' },
+        { slot: 3, name: '3. Cutting', status: 'GENERATED', access: 'Floor Copy' },
+        { slot: 4, name: '4. Sewing', status: 'GENERATED', access: 'Floor Copy' },
+        fifthSlot
+      ];
+
+      const generatedCount = docSlots.filter(d => d.status === 'GENERATED').length;
+
+      return {
+        qty,
+        isMoqValid,
+        fabricBuyKg,
+        totalAmount,
+        depositPct,
+        balancePct,
+        depositAmount,
+        balanceAmount,
+        docSlots,
+        generatedCount
+      };
+    }
+
+    /**
+     * Builds full specification for all 5 Autocrat Conditional PDFs for a given order.
+     */
+    function getOrderPdfSlots(order) {
+      const collarCuffKg = Math.max(0.5, Math.ceil((order.fabricBuyKg * 0.12) * 2) / 2);
+
+      const fifthSlot = order.decoration === 'Embroidery'
+        ? {
+            key: 'fifth',
+            number: '5',
+            tabLabel: '5. Embroidery PDF',
+            fileName: `${order.id}_5_Embroidery_Dept.pdf`,
+            title: '5. Embroidery Dept Job Ticket',
+            subtitle: 'Track A: Early-Pull Handoff from Cutting',
+            isSkipped: false,
+            ownerOnly: false,
+            badgeText: 'Floor Copy • Track A',
+            badgeColor: 'bg-purple-100 text-purple-800 border-purple-200'
+          }
+        : order.decoration === 'DTF'
+        ? {
+            key: 'fifth',
+            number: '5',
+            tabLabel: '5. DTF PDF',
+            fileName: `${order.id}_5_DTF_Print.pdf`,
+            title: '5. DTF Print Queue Sheet',
+            subtitle: 'Track B: Parallel Print Track (Paid PER ORDER)',
+            isSkipped: false,
+            ownerOnly: false,
+            badgeText: 'Floor Copy • Track B',
+            badgeColor: 'bg-pink-100 text-pink-800 border-pink-200'
+          }
+        : {
+            key: 'fifth',
+            number: '5',
+            tabLabel: '5. Decoration (Skipped)',
+            fileName: `${order.id}_5_Decoration_Skipped.pdf`,
+            title: '5. Decoration (Skipped for Track C)',
+            subtitle: 'Plain / No Decoration — Direct Pull to Sewing',
+            isSkipped: true,
+            ownerOnly: false,
+            badgeText: 'Skipped • Track C Plain',
+            badgeColor: 'bg-slate-200 text-slate-700 border-slate-300'
+          };
+
+      return {
+        collarCuffKg,
+        slots: [
+          {
+            key: 'receipt',
+            number: '1',
+            tabLabel: '1. Receipt',
+            fileName: `${order.id}_1_Customer_Receipt.pdf`,
+            title: '1. Customer Receipt & Deposit Split',
+            subtitle: 'Owner Gate 1 Verified Commercial Invoice',
+            isSkipped: false,
+            ownerOnly: true,
+            badgeText: 'Owner Only • Pricing & Contacts',
+            badgeColor: 'bg-indigo-100 text-indigo-800 border-indigo-200'
+          },
+          {
+            key: 'buy',
+            number: '2',
+            tabLabel: '2. Material Buy',
+            fileName: `${order.id}_2_Material_Buy_${order.fabricBuyKg.toFixed(1)}kg.pdf`,
+            title: '2. Material Buy Sheet (Fabric & Rib)',
+            subtitle: '0.5 kg Step Roundup + 5% Waste Allowance',
+            isSkipped: false,
+            ownerOnly: false,
+            badgeText: 'Floor Copy • Pricing Stripped',
+            badgeColor: 'bg-emerald-100 text-emerald-800 border-emerald-200'
+          },
+          {
+            key: 'cutting',
+            number: '3',
+            tabLabel: '3. Cutting',
+            fileName: `${order.id}_3_Cutting_Ticket.pdf`,
+            title: '3. Cutting Department Job Ticket',
+            subtitle: 'Size Matrix, GSM & Early-Pull Handoff Rule',
+            isSkipped: false,
+            ownerOnly: false,
+            badgeText: 'Floor Copy • Pricing Stripped',
+            badgeColor: 'bg-amber-100 text-amber-800 border-amber-200'
+          },
+          {
+            key: 'sewing',
+            number: '4',
+            tabLabel: '4. Sewing',
+            fileName: `${order.id}_4_Sewing_Packing.pdf`,
+            title: '4. Sewing, QC & Packing Ticket',
+            subtitle: 'Assembly Checklist & Early-Pull to Hold Gate',
+            isSkipped: false,
+            ownerOnly: false,
+            badgeText: 'Floor Copy • Pricing Stripped',
+            badgeColor: 'bg-sky-100 text-sky-800 border-sky-200'
+          },
+          fifthSlot
+        ]
+      };
+    }
+
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      const styles = {
+        success: 'bg-emerald-600 text-white border-emerald-500',
+        warning: 'bg-amber-600 text-white border-amber-500',
+        info: 'bg-indigo-600 text-white border-indigo-500',
+        error: 'bg-rose-600 text-white border-rose-500'
+      };
+      toast.className = `${styles[type] || styles.info} px-3.5 py-2.5 rounded-xl shadow-lg border text-xs font-semibold flex items-center gap-2 transition-all duration-300`;
+      toast.innerHTML = `<i data-lucide="check-circle-2" class="w-4 h-4 shrink-0"></i><span>${message}</span>`;
+      container.appendChild(toast);
+      lucide.createIcons();
+
+      setTimeout(() => {
+        toast.classList.add('opacity-0', '-translate-y-2');
+        setTimeout(() => toast.remove(), 300);
+      }, 2800);
+    }
+
+    // =========================================================================
+    // 3. ROLE & TAB NAVIGATION
+    // =========================================================================
+
+    function setRole(role) {
+      currentRole = role;
+      const ownerBtn = document.getElementById('role-owner-btn');
+      const floorBtn = document.getElementById('role-floor-btn');
+      const floorBanner = document.getElementById('floor-banner');
+
+      if (role === 'owner') {
+        ownerBtn.className = 'flex-1 py-1.5 px-2.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-all bg-indigo-600 text-white shadow';
+        floorBtn.className = 'flex-1 py-1.5 px-2.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-all text-slate-300 hover:text-white';
+        floorBanner.classList.add('hidden');
+      } else {
+        floorBtn.className = 'flex-1 py-1.5 px-2.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-all bg-amber-500 text-slate-950 shadow';
+        ownerBtn.className = 'flex-1 py-1.5 px-2.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-all text-slate-300 hover:text-white';
+        floorBanner.classList.remove('hidden');
+      }
+      renderApp();
+    }
+
+    function switchTab(tab) {
+      activeTab = tab;
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        btn.classList.remove('text-indigo-600', 'bg-indigo-50/80');
+        btn.classList.add('text-slate-500');
+      });
+      const activeBtn = document.getElementById(`nav-${tab}`);
+      if (activeBtn) {
+        activeBtn.classList.remove('text-slate-500');
+        activeBtn.classList.add('text-indigo-600', 'bg-indigo-50/80');
+      }
+      renderApp();
+    }
+
+    function updateBadges() {
+      document.getElementById('badge-production').textContent = orders.filter(o => o.status === 'PRODUCTION').length;
+      document.getElementById('badge-hold').textContent = orders.filter(o => o.status === 'HOLD').length;
+    }
+
+    function renderApp() {
+      persistData();
+      updateBadges();
+      const main = document.getElementById('main-content');
+      if (activeTab === 'production') main.innerHTML = renderProductionView();
+      else if (activeTab === 'hold') main.innerHTML = renderHoldDispatchView();
+      else if (activeTab === 'intake') main.innerHTML = renderIntakeView();
+      else if (activeTab === 'ledgers') main.innerHTML = renderLedgersView();
+      lucide.createIcons();
+    }
+
+    // =========================================================================
+    // 4. TAB 1: PRODUCTION BOARD (3 DECORATION_TYPE TRACKS)
+    // =========================================================================
+
+    function renderProductionView() {
+      const prodOrders = orders.filter(o => o.status === 'PRODUCTION');
+      const trackOrders = trackFilter === 'ALL' ? prodOrders : prodOrders.filter(o => o.decoration === trackFilter);
+      const q = orderSearch.trim().toLowerCase();
+      const filteredOrders = trackOrders.filter(o => !q || [o.id, o.customerName, o.fabricColor, o.decoration].some(v => String(v || '').toLowerCase().includes(q)));
+      const totalValue = orders.reduce((sum, o) => sum + (Number(o.totalAmount) || 0), 0);
+      const activeQty = prodOrders.reduce((sum, o) => sum + (Number(o.qty) || 0), 0);
+      const unpaid = orders.filter(o => o.status !== 'DISPATCHED').reduce((sum, o) => sum + (o.balancePaidInFull ? 0 : Number(o.balanceDue) || 0), 0);
+
+      return `
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-2">
+          <div class="bg-white rounded-2xl border border-slate-200 p-3"><p class="text-[10px] text-slate-500 font-semibold">ACTIVE ORDERS</p><p class="text-xl font-extrabold text-slate-900">${prodOrders.length}</p></div>
+          <div class="bg-white rounded-2xl border border-slate-200 p-3"><p class="text-[10px] text-slate-500 font-semibold">UNITS IN PRODUCTION</p><p class="text-xl font-extrabold text-slate-900">${activeQty.toLocaleString('en-LK')}</p></div>
+          <div class="bg-white rounded-2xl border border-slate-200 p-3"><p class="text-[10px] text-slate-500 font-semibold">ORDER VALUE (ALL)</p><p class="text-lg font-extrabold text-indigo-700">${formatRs(totalValue)}</p></div>
+          <div class="bg-white rounded-2xl border border-slate-200 p-3"><p class="text-[10px] text-slate-500 font-semibold">OUTSTANDING BALANCE</p><p class="text-lg font-extrabold text-rose-600">${formatRs(unpaid)}</p></div>
+        </div>
+        <div class="bg-white rounded-xl border border-slate-200 p-2"><input type="search" value="${escapeHtml(orderSearch)}" oninput="orderSearch=this.value; renderApp();" placeholder="Search order ID, customer, colour or track…" class="w-full px-3 py-2 text-xs outline-none" aria-label="Search production orders" /></div>
+        <!-- Track Filter Bar -->
+        <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+          ${[
+            { key: 'ALL', label: `All Active (${prodOrders.length})` },
+            { key: 'Embroidery', label: 'Track A: Emb' },
+            { key: 'DTF', label: 'Track B: DTF' },
+            { key: 'None', label: 'Track C: Plain' }
+          ].map(t => `
+            <button onclick="trackFilter = '${t.key}'; renderApp();"
+              class="px-3 py-1.5 rounded-full text-[11px] font-semibold whitespace-nowrap transition-all ${
+                trackFilter === t.key
+                  ? 'bg-slate-900 text-white shadow-xs'
+                  : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
+              }">
+              ${t.label}
+            </button>
+          `).join('')}
+        </div>
+
+        ${filteredOrders.length === 0 ? `
+          <div class="bg-white rounded-2xl p-7 border border-slate-200 text-center space-y-2.5">
+            <i data-lucide="check-circle" class="w-8 h-8 text-emerald-500 mx-auto"></i>
+            <h3 class="text-sm font-bold text-slate-800">No Active Jobs in This Track</h3>
+            <p class="text-xs text-slate-500">All orders have moved to Hold Gate or create a new order in Intake.</p>
+            <button onclick="switchTab('intake')" class="px-4 py-2 bg-indigo-600 text-white text-xs font-bold rounded-xl">
+              + Create Order in Intake
+            </button>
+          </div>
+        ` : filteredOrders.map(order => renderProductionCard(order)).join('')}
+      `;
+    }
+
+    function renderProductionCard(order) {
+      const trackMeta = {
+        Embroidery: { badge: 'TRACK A • EMBROIDERY', color: 'bg-purple-100 text-purple-800 border-purple-200' },
+        DTF: { badge: 'TRACK B • DTF PARALLEL', color: 'bg-pink-100 text-pink-800 border-pink-200' },
+        None: { badge: 'TRACK C • PLAIN / NONE', color: 'bg-slate-100 text-slate-800 border-slate-200' }
+      }[order.decoration];
+
+      const isLastStage = order.currentStageIdx === order.trackStages.length - 1;
+      const currentStageName = order.trackStages[order.currentStageIdx];
+
+      return `
+        <div class="bg-white rounded-2xl p-3.5 border border-slate-200 shadow-xs space-y-3">
+          <!-- Header -->
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="text-xs font-extrabold text-slate-900">${order.id}</span>
+                <span class="text-[10px] font-bold px-2 py-0.5 rounded-md border ${trackMeta.color}">${trackMeta.badge}</span>
+                <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">${order.speed} (${order.slaDays})</span>
+              </div>
+              <h3 class="text-sm font-bold text-slate-800 mt-1">
+                ${currentRole === 'owner' ? order.customerName : `Client #${order.id.split('-')[1]} (Hidden on Floor)`}
+              </h3>
+            </div>
+            <span class="text-[10px] font-mono text-slate-400 bg-slate-100 px-1.5 py-0.5 rounded">${order.trelloCardId}</span>
+          </div>
+
+          <!-- Specs & Price Isolation Bar -->
+          <div class="bg-slate-50 rounded-xl p-2.5 border border-slate-100 flex items-center justify-between text-[11px]">
+            <div>
+              <span class="text-slate-500">Qty:</span> <strong class="text-slate-800">${order.qty} pcs</strong>
+              <span class="mx-1 text-slate-300">|</span>
+              <span class="text-slate-500">GSM:</span> <strong class="text-slate-800">${order.gsm}</strong>
+              <span class="mx-1 text-slate-300">|</span>
+              <span class="text-slate-500">Buy:</span> <strong class="text-emerald-700">${order.fabricBuyKg} kg</strong>
+            </div>
+            ${currentRole === 'owner' ? `
+              <span class="font-extrabold text-indigo-600">${formatRs(order.totalAmount)}</span>
+            ` : `
+              <span class="text-[10px] font-bold text-amber-700 flex items-center gap-0.5">
+                <i data-lucide="lock" class="w-3 h-3"></i> Price Stripped
+              </span>
+            `}
+          </div>
+
+          <!-- Prominent 5 Autocrat PDFs Action Bar -->
+          <div class="bg-indigo-50/80 border border-indigo-200 rounded-xl p-2 flex items-center justify-between gap-2">
+            <button onclick="openAutocratSuiteModal('${order.id}', 'receipt', false)"
+              class="flex-1 py-1.5 px-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold flex items-center justify-center gap-1.5 shadow-2xs transition">
+              <span>📄 View / Download 5 PDFs</span>
+            </button>
+            <button onclick="downloadAllFivePdfs('${order.id}')"
+              title="Download All 5 PDFs Now"
+              class="py-1.5 px-2.5 rounded-lg bg-white hover:bg-indigo-100 border border-indigo-300 text-indigo-800 text-[11px] font-bold flex items-center gap-1 shrink-0 transition">
+              <i data-lucide="download" class="w-3.5 h-3.5"></i>
+              <span>All 5</span>
+            </button>
+          </div>
+
+          <!-- Parallel DTF Sub-Track (Track B only) -->
+          ${order.decoration === 'DTF' ? `
+            <div class="bg-pink-50/80 border border-pink-200 rounded-xl p-2.5 flex items-center justify-between">
+              <div class="flex items-center gap-2">
+                <div class="w-6 h-6 rounded-lg bg-pink-600 text-white flex items-center justify-center shrink-0">
+                  <i data-lucide="printer" class="w-3.5 h-3.5"></i>
+                </div>
+                <div>
+                  <span class="text-[11px] font-bold text-pink-950 block">Parallel Track: DTF Print</span>
+                  <span class="text-[10px] text-pink-700">Paid PER ORDER • Sticker panels</span>
+                </div>
+              </div>
+              <button onclick="toggleDtfPrint('${order.id}')"
+                class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${
+                  order.dtfPrintDone
+                    ? 'bg-emerald-600 text-white'
+                    : 'bg-white border border-pink-300 text-pink-800 hover:bg-pink-100'
+                }">
+                ${order.dtfPrintDone ? '✓ Printed' : 'Mark Printed'}
+              </button>
+            </div>
+          ` : ''}
+
+          <!-- Track Stage Stepper -->
+          <div class="space-y-1.5">
+            <div class="flex items-center justify-between text-[10px] font-semibold text-slate-500">
+              <span>Stage ${order.currentStageIdx + 1} of ${order.trackStages.length}</span>
+              <span class="text-indigo-600 font-bold">${currentStageName}</span>
+            </div>
+            <div class="grid grid-cols-${order.trackStages.length} gap-1.5">
+              ${order.trackStages.map((stg, idx) => {
+                const done = idx < order.currentStageIdx;
+                const active = idx === order.currentStageIdx;
+                return `
+                  <div class="p-2 rounded-xl border text-[10px] font-semibold leading-tight ${
+                    done ? 'bg-emerald-50 border-emerald-200 text-emerald-800' :
+                    active ? 'bg-amber-50 border-amber-400 text-amber-950 ring-1 ring-amber-400/50' :
+                    'bg-slate-50 border-slate-200 text-slate-400'
+                  }">
+                    <span class="truncate block">${done ? '✓' : active ? '●' : '○'} ${stg}</span>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+
+          <!-- Advance Stage / Pull Early to Hold -->
+          <button onclick="advanceOrderStage('${order.id}')"
+            class="w-full py-2.5 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition shadow-xs ${
+              isLastStage
+                ? 'bg-rose-600 hover:bg-rose-700 text-white'
+                : 'bg-slate-900 hover:bg-slate-800 text-white'
+            }">
+            ${isLastStage
+              ? `<i data-lucide="pause-circle" class="w-4 h-4"></i> Complete Sewing & Pull Early to Hold Gate`
+              : `<i data-lucide="arrow-right-circle" class="w-4 h-4"></i> Advance to ${order.trackStages[order.currentStageIdx + 1]}`
+            }
+          </button>
+        </div>
+      `;
+    }
+
+    function toggleDtfPrint(orderId) {
+      const order = orders.find(o => o.id === orderId);
+      if (!order) return;
+      order.dtfPrintDone = !order.dtfPrintDone;
+      showToast(order.dtfPrintDone ? `${order.id}: DTF transfers printed & ready` : `${order.id}: DTF print marked pending`, 'info');
+      renderApp();
+    }
+
+    function advanceOrderStage(orderId) {
+      const order = orders.find(o => o.id === orderId);
+      if (!order) return;
+
+      if (order.decoration === 'DTF' && order.currentStageIdx === 0 && !order.dtfPrintDone) {
+        order.dtfPrintDone = true;
+        showToast(`Auto-synced parallel DTF Print completion for ${order.id}`, 'info');
+      }
+
+      if (order.currentStageIdx < order.trackStages.length - 1) {
+        order.currentStageIdx++;
+        showToast(`${order.id} moved to ${order.trackStages[order.currentStageIdx]}`, 'success');
+      } else {
+        order.status = 'HOLD';
+        showToast(`${order.id} pulled to Hold Gate (Awaiting Balance & Call)`, 'warning');
+        switchTab('hold');
+        return;
+      }
+      renderApp();
+    }
+
+    // =========================================================================
+    // 5. TAB 2: HOLD-GATE & DISPATCH GUARD (OWNER GATE 2)
+    // =========================================================================
+
+    function renderHoldDispatchView() {
+      const holdOrders = orders.filter(o => o.status === 'HOLD');
+      const dispatchedOrders = orders.filter(o => o.status === 'DISPATCHED');
+
+      return `
+        <!-- Hold Gate Header -->
+        <div class="bg-gradient-to-br from-rose-600 to-red-700 rounded-2xl p-4 text-white shadow-md">
+          <div class="flex items-center justify-between">
+            <span class="text-[10px] font-bold uppercase tracking-wider bg-white/20 px-2 py-0.5 rounded-full">Hold Gate & Owner Gate 2</span>
+            <span class="text-[11px] text-rose-100 font-medium">Make.com #2 Dispatch Guard</span>
+          </div>
+          <h2 class="text-base font-bold mt-1.5">4. Hold — Awaiting Balance & Call</h2>
+          <p class="text-xs text-rose-100 mt-0.5">Dispatch unlocks only when Fulfillment ≠ Pending Call & Paid in Full.</p>
+        </div>
+
+        ${holdOrders.length === 0 ? `
+          <div class="bg-white rounded-2xl p-6 border border-slate-200 text-center space-y-2">
+            <i data-lucide="shield-check" class="w-8 h-8 text-emerald-500 mx-auto"></i>
+            <h3 class="text-sm font-bold text-slate-800">Hold Gate Clear</h3>
+            <p class="text-xs text-slate-500">No completed orders waiting for post-production delivery call or final balance.</p>
+          </div>
+        ` : holdOrders.map(order => renderHoldCard(order)).join('')}
+
+        ${dispatchedOrders.length > 0 ? `
+          <div class="pt-1 space-y-2.5">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500 px-1 flex items-center gap-1.5">
+              <i data-lucide="truck" class="w-3.5 h-3.5 text-emerald-600"></i> 5. Approved & Dispatched (${dispatchedOrders.length})
+            </h3>
+            ${dispatchedOrders.map(o => `
+              <div class="bg-emerald-50/90 border border-emerald-200 rounded-2xl p-3.5 space-y-2.5">
+                <div class="flex items-start justify-between gap-2">
+                  <div>
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                      <span class="text-xs font-extrabold text-emerald-950">${o.id}</span>
+                      <span class="text-[10px] font-bold bg-emerald-600 text-white px-2 py-0.5 rounded-full">Dispatch_Synced=Yes</span>
+                    </div>
+                    <p class="text-xs font-bold text-emerald-900 mt-1">
+                      ${currentRole === 'owner' ? o.customerName : `Client #${o.id.split('-')[1]}`} • ${o.qty} pcs
+                    </p>
+                    <p class="text-[10px] text-emerald-700 mt-0.5">
+                      ${o.fulfillmentType} • Driver: ${o.driver}
+                    </p>
+                  </div>
+                </div>
+                <button onclick="openAutocratSuiteModal('${o.id}', 'receipt', false)"
+                  class="w-full py-1.5 px-3 rounded-xl bg-white hover:bg-emerald-100 border border-emerald-300 text-emerald-900 text-[11px] font-bold flex items-center justify-center gap-1.5 transition">
+                  <span>📄 View / Download 5 PDFs</span>
+                </button>
+              </div>
+            `).join('')}
+          </div>
+        ` : ''}
+      `;
+    }
+
+    function renderHoldCard(order) {
+      const rule1Met = order.fulfillmentType !== 'Pending Call';
+      const rule2Met = order.balancePaidInFull === true;
+      const canDispatch = rule1Met && rule2Met;
+      const balancePct = 100 - order.depositPct;
+
+      return `
+        <div class="bg-white rounded-2xl p-4 border-2 border-rose-200 shadow-sm space-y-3">
+          <!-- Top Info -->
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="text-xs font-extrabold text-slate-900">${order.id}</span>
+                <span class="text-[10px] font-bold bg-rose-100 text-rose-700 px-2 py-0.5 rounded-md">HOLD (${balancePct}% DUE)</span>
+              </div>
+              <h3 class="text-sm font-bold text-slate-800 mt-1">
+                ${currentRole === 'owner' ? order.customerName : `Client #${order.id.split('-')[1]} (Contact Hidden)`}
+              </h3>
+              ${currentRole === 'owner' ? `
+                <p class="text-[11px] text-indigo-600 font-semibold flex items-center gap-1 mt-0.5">
+                  <i data-lucide="phone-call" class="w-3 h-3"></i> ${order.phone}
+                </p>
+              ` : ''}
+            </div>
+
+            <button onclick="openReworkModal('${order.id}')"
+              class="px-2.5 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 text-[10px] font-bold flex items-center gap-1 shrink-0 transition">
+              <i data-lucide="rotate-ccw" class="w-3 h-3"></i>
+              Rework Loop
+            </button>
+          </div>
+
+          <!-- Prominent 5 Autocrat PDFs Action Bar -->
+          <div class="bg-indigo-50/80 border border-indigo-200 rounded-xl p-2 flex items-center justify-between gap-2">
+            <button onclick="openAutocratSuiteModal('${order.id}', 'receipt', false)"
+              class="flex-1 py-1.5 px-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold flex items-center justify-center gap-1.5 shadow-2xs transition">
+              <span>📄 View / Download 5 PDFs</span>
+            </button>
+            <button onclick="downloadAllFivePdfs('${order.id}')"
+              class="py-1.5 px-2.5 rounded-lg bg-white hover:bg-indigo-100 border border-indigo-300 text-indigo-800 text-[11px] font-bold flex items-center gap-1 shrink-0 transition">
+              <i data-lucide="download" class="w-3.5 h-3.5"></i>
+              <span>All 5</span>
+            </button>
+          </div>
+
+          <!-- Rework History Tags (if any) -->
+          ${order.reworks.length > 0 ? `
+            <div class="bg-amber-50 border border-amber-200 rounded-xl p-2.5 space-y-1">
+              <span class="text-[10px] font-bold text-amber-900 uppercase tracking-wider block">Logged Reworks (No Dupes Enforced):</span>
+              ${order.reworks.map(rw => `
+                <div class="text-[11px] text-amber-800 flex items-center justify-between">
+                  <span>• Fault: <strong>${rw.faultDept}</strong> (${rw.note})</span>
+                  <span class="font-bold text-rose-700">${formatRs(rw.adjustment)}</span>
+                </div>
+              `).join('')}
+            </div>
+          ` : ''}
+
+          <!-- Owner Gate 2 Controls -->
+          ${currentRole === 'floor' ? `
+            <div class="bg-slate-100 rounded-xl p-3 text-center text-[11px] text-slate-600 border border-slate-200">
+              <i data-lucide="lock" class="w-4 h-4 text-amber-600 mx-auto mb-1"></i>
+              <strong>Owner Gate 2 Locked on Floor View:</strong> Post-production delivery call & final balance check in Rs. require Owner login.
+            </div>
+          ` : `
+            <div class="bg-sky-50/70 border border-sky-200 rounded-xl p-3 space-y-2.5">
+              <div class="flex items-center justify-between">
+                <span class="text-[11px] font-bold text-sky-950 flex items-center gap-1">
+                  <i data-lucide="phone-outgoing" class="w-3.5 h-3.5 text-sky-600"></i> Owner Gate 2: Delivery Call
+                </span>
+                <span class="text-xs font-extrabold text-rose-600">Due: ${formatRs(order.balanceDue)}</span>
+              </div>
+
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label class="block text-[10px] font-semibold text-slate-600 mb-1">Fulfillment Type</label>
+                  <select onchange="updateFulfillment('${order.id}', this.value)"
+                    class="w-full px-2 py-1.5 text-[11px] font-semibold bg-white border ${rule1Met ? 'border-emerald-300 text-emerald-900' : 'border-rose-300 text-rose-800'} rounded-lg">
+                    <option value="Pending Call" ${order.fulfillmentType === 'Pending Call' ? 'selected' : ''}>Pending Call</option>
+                    <option value="Pickup" ${order.fulfillmentType === 'Pickup' ? 'selected' : ''}>Pickup</option>
+                    <option value="Delivery (Free)" ${order.fulfillmentType === 'Delivery (Free)' ? 'selected' : ''}>Delivery (Free)</option>
+                    <option value="Delivery (Paid)" ${order.fulfillmentType === 'Delivery (Paid)' ? 'selected' : ''}>Delivery (Paid)</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-[10px] font-semibold text-slate-600 mb-1">Driver Assignment</label>
+                  <select onchange="updateDriver('${order.id}', this.value)"
+                    class="w-full px-2 py-1.5 text-[11px] font-semibold bg-white border border-slate-200 rounded-lg">
+                    <option value="Customer" ${order.driver === 'Customer' ? 'selected' : ''}>Customer</option>
+                    <option value="Business" ${order.driver === 'Business' ? 'selected' : ''}>Business</option>
+                  </select>
+                </div>
+              </div>
+
+              <label class="flex items-center gap-2 bg-white p-2 rounded-lg border ${rule2Met ? 'border-emerald-300' : 'border-slate-200'} cursor-pointer">
+                <input type="checkbox" ${order.balancePaidInFull ? 'checked' : ''}
+                  onchange="toggleBalancePaid('${order.id}', this.checked)"
+                  class="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500" />
+                <span class="text-[11px] font-bold text-slate-800">Payment = Paid in Full (${formatRs(order.totalAmount)})</span>
+              </label>
+            </div>
+
+            <!-- Make.com #2 Dispatch Guard Status -->
+            <div class="bg-purple-50 border border-purple-200 rounded-xl p-2.5 space-y-1.5">
+              <span class="text-[10px] font-bold uppercase tracking-wider text-purple-900 block">Make.com #2 Dispatch Guard Rules:</span>
+              <div class="flex items-center justify-between text-[11px]">
+                <span class="${rule1Met ? 'text-emerald-700 font-semibold' : 'text-rose-600 font-semibold'}">
+                  ${rule1Met ? '✓' : '✗'} Fulfillment ≠ Pending Call
+                </span>
+                <span class="${rule2Met ? 'text-emerald-700 font-semibold' : 'text-rose-600 font-semibold'}">
+                  ${rule2Met ? '✓' : '✗'} Payment = Paid in Full
+                </span>
+              </div>
+            </div>
+
+            <button onclick="approveDispatch('${order.id}')"
+              ${!canDispatch ? 'disabled' : ''}
+              class="w-full py-2.5 px-4 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition shadow-sm ${
+                canDispatch
+                  ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                  : 'bg-slate-200 text-slate-400 cursor-not-allowed shadow-none'
+              }">
+              <i data-lucide="${canDispatch ? 'send' : 'lock'}" class="w-4 h-4"></i>
+              ${canDispatch ? 'Approve Dispatch (5. Approved)' : 'Dispatch Locked — Complete Guard Rules'}
+            </button>
+          `}
+        </div>
+      `;
+    }
+
+    function updateFulfillment(orderId, val) {
+      const order = orders.find(o => o.id === orderId);
+      if (!order) return;
+      order.fulfillmentType = val;
+      if (val.startsWith('Delivery')) {
+        order.driver = 'Business';
+        order.payouts.driverFee = val === 'Delivery (Paid)' ? 1500 : 850; // Sri Lankan courier/rider fee in Rs.
+      } else {
+        order.driver = 'Customer';
+        order.payouts.driverFee = 0;
+      }
+      renderApp();
+    }
+
+    function updateDriver(orderId, val) {
+      const order = orders.find(o => o.id === orderId);
+      if (!order) return;
+      order.driver = val;
+      order.payouts.driverFee = val === 'Business' ? 1200 : 0;
+      renderApp();
+    }
+
+    function toggleBalancePaid(orderId, checked) {
+      const order = orders.find(o => o.id === orderId);
+      if (!order) return;
+      order.balancePaidInFull = checked;
+      renderApp();
+    }
+
+    function approveDispatch(orderId) {
+      const order = orders.find(o => o.id === orderId);
+      if (!order) return;
+      if (order.fulfillmentType === 'Pending Call' || !order.balancePaidInFull) return;
+
+      if (order.status !== 'HOLD') { showToast('Only Hold Gate orders can be dispatched.', 'error'); return; }
+      order.status = 'DISPATCHED';
+      order.dispatchSynced = true;
+      order.dispatchedAt = new Date().toISOString();
+      showToast(`${order.id} Approved for Dispatch! Dispatch_Synced=Yes`, 'success');
+      renderApp();
+    }
+
+    // =========================================================================
+    // 6. TAB 3: INTAKE & DEPOSIT SPLIT (OWNER GATE 1)
+    // =========================================================================
+
+    function renderIntakeView() {
+      if (currentRole === 'floor') {
+        return `
+          <div class="bg-white rounded-2xl p-6 border border-slate-200 shadow-xs text-center space-y-3 mt-4">
+            <div class="w-12 h-12 rounded-2xl bg-amber-100 text-amber-600 flex items-center justify-center mx-auto">
+              <i data-lucide="shield-alert" class="w-6 h-6"></i>
+            </div>
+            <h2 class="text-base font-bold text-slate-900">Owner Gate 1 Restricted</h2>
+            <p class="text-xs text-slate-500 leading-relaxed">
+              Quote intake, customer registration, and deposit slip verification are isolated to the <strong>Owner View</strong>.
+            </p>
+            <button onclick="setRole('owner')" class="mt-2 px-4 py-2 bg-indigo-600 text-white text-xs font-semibold rounded-xl shadow hover:bg-indigo-700 transition">
+              Switch to Owner View
+            </button>
+          </div>
+        `;
+      }
+
+      const stats = getIntakeStats();
+
+      return `
+        <!-- Banner -->
+        <div class="bg-gradient-to-br from-sky-600 to-indigo-700 rounded-2xl p-4 text-white shadow-md">
+          <div class="flex items-center justify-between">
+            <span class="text-[10px] font-bold uppercase tracking-wider bg-white/20 px-2 py-0.5 rounded-full">Owner Gate 1</span>
+            <span class="text-[11px] text-sky-100 font-medium">15+ MOQ • LKR (Rs.)</span>
+          </div>
+          <h2 class="text-base font-bold mt-1.5">Quote, Intake & Deposit Split</h2>
+          <p class="text-xs text-sky-100 mt-0.5">Generates all 5 Autocrat PDFs & routes Make.com #1 immediately.</p>
+        </div>
+
+        <!-- Form Fields -->
+        <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs space-y-3">
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Customer / Brand</label>
+              <input type="text" value="${escapeHtml(intakeForm.customerName)}" oninput="intakeForm.customerName = this.value"
+                class="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Fabric Color</label>
+              <input type="text" value="${escapeHtml(intakeForm.fabricColor)}" oninput="intakeForm.fabricColor = this.value"
+                class="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Phone (+94)</label>
+              <input type="text" value="${escapeHtml(intakeForm.phone)}" oninput="intakeForm.phone = this.value"
+                class="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Fabric GSM</label>
+              <select onchange="intakeForm.gsm = Number(this.value); renderApp();"
+                class="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                <option value="160" ${intakeForm.gsm === 160 ? 'selected' : ''}>160 GSM (Ultra Light)</option>
+                <option value="180" ${intakeForm.gsm === 180 ? 'selected' : ''}>180 GSM (Light)</option>
+                <option value="200" ${intakeForm.gsm === 200 ? 'selected' : ''}>200 GSM (Standard)</option>
+                <option value="220" ${intakeForm.gsm === 220 ? 'selected' : ''}>220 GSM (Heavy)</option>
+                <option value="240" ${intakeForm.gsm === 240 ? 'selected' : ''}>240 GSM (Premium)</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Size Matrix -->
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <label class="text-[11px] font-semibold text-slate-600">Size Breakdown (S – 2XL)</label>
+              <span class="text-[11px] font-bold px-2 py-0.5 rounded-full ${stats.isMoqValid ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}">
+                Total: ${stats.qty} pcs ${stats.isMoqValid ? '✓ 15+ MOQ Met' : '(Min 15 MOQ!)'}
+              </span>
+            </div>
+            <div class="grid grid-cols-5 gap-1.5">
+              ${['S', 'M', 'L', 'XL', '2XL'].map(sz => `
+                <div class="bg-slate-50 border border-slate-200 rounded-xl p-1.5 text-center">
+                  <span class="block text-[10px] font-bold text-slate-500 mb-1">${sz}</span>
+                  <input type="number" min="0" value="${intakeForm.sizes[sz]}"
+                    oninput="intakeForm.sizes['${sz}'] = Math.max(0, parseInt(this.value) || 0); renderApp();"
+                    class="w-full text-center text-xs font-bold bg-white border border-slate-200 rounded-lg py-1 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                </div>
+              `).join('')}
+            </div>
+          </div>
+
+          <!-- SLA & Decoration Track -->
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">SLA & Deposit Split</label>
+              <select onchange="intakeForm.speed = this.value; renderApp();"
+                class="w-full px-2.5 py-2 text-xs font-semibold bg-amber-50 border border-amber-200 text-amber-900 rounded-xl">
+                <option value="Regular" ${intakeForm.speed === 'Regular' ? 'selected' : ''}>Regular (8d): 50% / 50%</option>
+                <option value="Flash" ${intakeForm.speed === 'Flash' ? 'selected' : ''}>Flash (4–5d): 75% / 25%</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Decoration Track</label>
+              <select onchange="intakeForm.decoration = this.value; renderApp();"
+                class="w-full px-2.5 py-2 text-xs font-semibold bg-purple-50 border border-purple-200 text-purple-900 rounded-xl">
+                <option value="Embroidery" ${intakeForm.decoration === 'Embroidery' ? 'selected' : ''}>Track A: Embroidery</option>
+                <option value="DTF" ${intakeForm.decoration === 'DTF' ? 'selected' : ''}>Track B: DTF Print</option>
+                <option value="None" ${intakeForm.decoration === 'None' ? 'selected' : ''}>Track C: None (Plain)</option>
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Unit Price (Rs. per T-Shirt)</label>
+            <input type="number" step="50" min="500" value="${intakeForm.unitPrice}"
+              oninput="intakeForm.unitPrice = parseFloat(this.value) || 0; renderApp();"
+              class="w-full px-3 py-2 text-xs font-bold bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+        </div>
+
+        <!-- Master Sheet & 5 Autocrat PDFs Live Preview -->
+        <div class="bg-emerald-950 text-emerald-50 rounded-2xl p-4 shadow-md space-y-3">
+          <div class="flex items-center justify-between border-b border-emerald-800/80 pb-2">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
+              <i data-lucide="cpu" class="w-3.5 h-3.5"></i> Master Sheet & Autocrat Engine
+            </span>
+            <span class="text-[10px] bg-emerald-800 px-2 py-0.5 rounded-full text-emerald-200">0.5kg Step + 5% Waste</span>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2 text-center">
+            <div class="bg-emerald-900/70 p-2 rounded-xl border border-emerald-800">
+              <span class="text-[10px] text-emerald-300 block">Fabric Buy</span>
+              <span class="text-sm font-extrabold text-white">${stats.fabricBuyKg.toFixed(1)} kg</span>
+            </div>
+            <div class="bg-emerald-900/70 p-2 rounded-xl border border-emerald-800">
+              <span class="text-[10px] text-emerald-300 block">Deposit (${stats.depositPct}%)</span>
+              <span class="text-xs font-extrabold text-amber-300">${formatRs(stats.depositAmount)}</span>
+            </div>
+            <div class="bg-emerald-900/70 p-2 rounded-xl border border-emerald-800">
+              <span class="text-[10px] text-emerald-300 block">Hold Due (${stats.balancePct}%)</span>
+              <span class="text-xs font-extrabold text-white">${formatRs(stats.balanceAmount)}</span>
+            </div>
+          </div>
+
+          <!-- 5 Conditional PDFs Queue -->
+          <div class="space-y-1.5">
+            <div class="flex items-center justify-between">
+              <span class="text-[10px] text-emerald-300 font-bold uppercase tracking-wider">5 Autocrat Conditional PDFs Ready:</span>
+              <span class="text-[10px] font-bold text-amber-300">${stats.generatedCount} Active${stats.generatedCount < 5 ? ' + 1 Skipped' : ''}</span>
+            </div>
+            <div class="grid grid-cols-1 gap-1">
+              ${stats.docSlots.map(doc => `
+                <div class="text-[10px] font-medium px-2.5 py-1.5 rounded-lg flex items-center justify-between border ${
+                  doc.status === 'GENERATED'
+                    ? 'bg-emerald-900/90 text-emerald-100 border-emerald-700'
+                    : 'bg-emerald-950/60 text-emerald-400/75 border-emerald-800/60'
+                }">
+                  <span class="font-bold flex items-center gap-1.5">
+                    <i data-lucide="${doc.status === 'GENERATED' ? 'file-check-2' : 'skip-forward'}" class="w-3.5 h-3.5 ${doc.status === 'GENERATED' ? 'text-emerald-400' : 'text-emerald-500'}"></i>
+                    ${doc.name}
+                  </span>
+                  <span class="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded ${
+                    doc.status === 'GENERATED' ? 'bg-emerald-800 text-emerald-200' : 'bg-slate-800 text-slate-300'
+                  }">${doc.status === 'GENERATED' ? doc.access : 'SKIPPED'}</span>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        </div>
+
+        <!-- Deposit Slip Toggle & Submit -->
+        <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs space-y-3">
+          <label class="flex items-start gap-2.5 cursor-pointer select-none">
+            <input type="checkbox" ${intakeForm.depositVerified ? 'checked' : ''}
+              onchange="intakeForm.depositVerified = this.checked; renderApp();"
+              class="mt-0.5 w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 border-slate-300" />
+            <div class="text-xs">
+              <span class="font-bold text-slate-800 block">Verify Deposit Slip (${formatRs(stats.depositAmount)})</span>
+              <span class="text-[11px] text-slate-500">Confirms ${stats.depositPct}% deposit cleared before generating 5 PDFs.</span>
+            </div>
+          </label>
+
+          <button
+            onclick="submitNewOrder()"
+            ${(!stats.isMoqValid || !intakeForm.depositVerified || !intakeForm.customerName.trim()) ? 'disabled' : ''}
+            class="w-full py-3 px-4 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-all shadow-md
+              ${(!stats.isMoqValid || !intakeForm.depositVerified || !intakeForm.customerName.trim())
+                ? 'bg-slate-200 text-slate-400 cursor-not-allowed shadow-none'
+                : 'bg-indigo-600 hover:bg-indigo-700 text-white'}"
+          >
+            <i data-lucide="zap" class="w-4 h-4"></i>
+            Approve, Route & Open 5 Autocrat PDFs
+          </button>
+        </div>
+      `;
+    }
+
+    function submitNewOrder() {
+      const stats = getIntakeStats();
+      if (!stats.isMoqValid) { showToast('Minimum order quantity is 15 pieces.', 'error'); return; }
+      if (!intakeForm.depositVerified) { showToast('Verify the customer deposit before creating this order.', 'error'); return; }
+      if (!String(intakeForm.customerName || '').trim()) { showToast('Enter a customer or brand name.', 'error'); return; }
+      if (!String(intakeForm.fabricColor || '').trim()) { showToast('Enter a fabric colour.', 'error'); return; }
+      if (!(Number(intakeForm.unitPrice) > 0)) { showToast('Enter a valid unit price above zero.', 'error'); return; }
+
+      const numericIds = orders.map(o => Number(String(o.id).replace(/\D/g, ''))).filter(Number.isFinite);
+      const newId = 'ORD-' + (Math.max(1040, ...numericIds) + 1);
+      const numericCards = orders.map(o => Number(String(o.trelloCardId || '').replace(/\D/g, ''))).filter(Number.isFinite);
+      const trelloId = 'TR-' + (Math.max(8840, ...numericCards) + 1);
+
+      let trackStages = [];
+      if (intakeForm.decoration === 'Embroidery') {
+        trackStages = ['Cutting', 'Embroidery Dept', 'Sewing & Packing'];
+      } else if (intakeForm.decoration === 'DTF') {
+        trackStages = ['Cutting + DTF Press', 'Sewing, QC & Packing'];
+      } else {
+        trackStages = ['Cutting (Plain)', 'Sewing & Packing'];
+      }
+
+      // Realistic Sri Lankan Apparel Factory Payout Rates (LKR / Rs.)
+      const materialCost = Math.round(stats.fabricBuyKg * 2600); // Rs. 2,600/kg
+      const dtfCost = intakeForm.decoration === 'DTF' ? Math.round(stats.qty * 250) : 0;
+      const embCost = intakeForm.decoration === 'Embroidery' ? Math.round(stats.qty * 220) : 0;
+      const sewCost = Math.round(stats.qty * 280);
+
+      const newOrder = {
+        id: newId,
+        trelloCardId: trelloId,
+        customerName: intakeForm.customerName.trim(),
+        phone: intakeForm.phone.trim() || '+94 77 000 0000',
+        fabricColor: intakeForm.fabricColor.trim() || 'Navy Blue',
+        qty: stats.qty,
+        sizes: { ...intakeForm.sizes },
+        gsm: intakeForm.gsm,
+        fabricBuyKg: stats.fabricBuyKg,
+        speed: intakeForm.speed,
+        slaDays: intakeForm.speed === 'Regular' ? '8d' : '4-5d',
+        decoration: intakeForm.decoration,
+        unitPrice: intakeForm.unitPrice,
+        totalAmount: stats.totalAmount,
+        depositPct: stats.depositPct,
+        depositPaid: stats.depositAmount,
+        balanceDue: stats.balanceAmount,
+        status: 'PRODUCTION',
+        trackStages,
+        currentStageIdx: 0,
+        dtfPrintDone: false,
+        fulfillmentType: 'Pending Call',
+        driver: 'Customer',
+        balancePaidInFull: false,
+        dispatchSynced: false,
+        reworks: [],
+        cycle: 'Cycle 1 (1st–15th)',
+        payouts: {
+          materials: materialCost,
+          dtf: dtfCost,
+          embroidery: embCost,
+          sewing: sewCost,
+          driverFee: 0
+        }
+      };
+
+      orders.unshift(newOrder);
+      showToast(`${newId} created! Opening 5 Autocrat PDFs...`, 'success');
+      switchTab('production');
+      // Immediately open the "5 Autocrat PDFs Generated!" modal showing all 5 tabs
+      openAutocratSuiteModal(newOrder.id, 'receipt', true);
+    }
+
+    // =========================================================================
+    // 7. TAB 4: PAYOUT LEDGERS (SRI LANKAN RUPEES - Rs.)
+    // =========================================================================
+
+    function renderLedgersView() {
+      if (currentRole === 'floor') {
+        return `
+          <div class="bg-white rounded-2xl p-6 border border-slate-200 shadow-xs text-center space-y-3 mt-4">
+            <div class="w-12 h-12 rounded-2xl bg-amber-100 text-amber-600 flex items-center justify-center mx-auto">
+              <i data-lucide="wallet" class="w-6 h-6"></i>
+            </div>
+            <h2 class="text-base font-bold text-slate-900">Payout Ledgers Isolated</h2>
+            <p class="text-xs text-slate-500 leading-relaxed">
+              Supplier material costs, DTF per-order settlements, Cycle 1 & 2 piece-rates, and driver payouts in <strong>Rs.</strong> are hidden on Floor View.
+            </p>
+            <button onclick="setRole('owner')" class="mt-2 px-4 py-2 bg-indigo-600 text-white text-xs font-semibold rounded-xl shadow hover:bg-indigo-700 transition">
+              Switch to Owner View
+            </button>
+          </div>
+        `;
+      }
+
+      const totalMaterialsDtf = orders.reduce((sum, o) => sum + o.payouts.materials + o.payouts.dtf, 0);
+      const totalCycle1 = orders.filter(o => o.cycle.includes('Cycle 1')).reduce((sum, o) => sum + o.payouts.embroidery + o.payouts.sewing, 0);
+      const totalCycle2 = orders.filter(o => o.cycle.includes('Cycle 2')).reduce((sum, o) => sum + o.payouts.embroidery + o.payouts.sewing, 0);
+      const totalDriverFees = orders.reduce((sum, o) => sum + o.payouts.driverFee, 0);
+
+      return `
+        <div class="bg-slate-900 text-white rounded-2xl p-4 shadow-md">
+          <span class="text-[10px] font-bold uppercase tracking-wider text-indigo-400">Owner Financial Isolation (LKR)</span>
+          <h2 class="text-base font-bold mt-1">Payout Ledgers & Settlement Cycles</h2>
+          <p class="text-xs text-slate-400 mt-0.5">Materials & DTF settle per order; Emb & Sewing settle on 15th & End.</p>
+        </div>
+
+        <div class="grid grid-cols-1 gap-2.5">
+          <!-- Card 1: Materials & DTF -->
+          <div class="bg-white rounded-2xl p-3.5 border border-slate-200 shadow-xs flex items-center justify-between">
+            <div class="flex items-center gap-3">
+              <div class="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                <i data-lucide="package-check" class="w-5 h-5"></i>
+              </div>
+              <div>
+                <h3 class="text-xs font-bold text-slate-900">Materials & DTF Ledger</h3>
+                <p class="text-[11px] text-slate-500">Settled <strong>PER ORDER</strong> (Fabric kg + DTF)</p>
+              </div>
+            </div>
+            <span class="text-sm font-extrabold text-emerald-700">${formatRs(totalMaterialsDtf)}</span>
+          </div>
+
+          <!-- Card 2: Emb & Sew (Cycle 1 & Cycle 2) -->
+          <div class="bg-white rounded-2xl p-3.5 border border-slate-200 shadow-xs space-y-2.5">
+            <div class="flex items-center gap-3">
+              <div class="w-10 h-10 rounded-xl bg-purple-100 text-purple-700 flex items-center justify-center shrink-0">
+                <i data-lucide="scissors" class="w-5 h-5"></i>
+              </div>
+              <div>
+                <h3 class="text-xs font-bold text-slate-900">Embroidery & Sewing Ledger</h3>
+                <p class="text-[11px] text-slate-500">Settled on <strong>15th & End of Month</strong></p>
+              </div>
+            </div>
+            <div class="grid grid-cols-2 gap-2 pt-1">
+              <div class="bg-purple-50/70 border border-purple-200 rounded-xl p-2.5">
+                <span class="text-[10px] font-bold text-purple-800 block">Cycle 1 (1st–15th)</span>
+                <span class="text-sm font-extrabold text-purple-950">${formatRs(totalCycle1)}</span>
+              </div>
+              <div class="bg-indigo-50/70 border border-indigo-200 rounded-xl p-2.5">
+                <span class="text-[10px] font-bold text-indigo-800 block">Cycle 2 (16th–End)</span>
+                <span class="text-sm font-extrabold text-indigo-950">${formatRs(totalCycle2)}</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Card 3: Driver Fee -->
+          <div class="bg-white rounded-2xl p-3.5 border border-slate-200 shadow-xs flex items-center justify-between">
+            <div class="flex items-center gap-3">
+              <div class="w-10 h-10 rounded-xl bg-sky-100 text-sky-700 flex items-center justify-center shrink-0">
+                <i data-lucide="car" class="w-5 h-5"></i>
+              </div>
+              <div>
+                <h3 class="text-xs font-bold text-slate-900">Driver Fee Ledger</h3>
+                <p class="text-[11px] text-slate-500">Settled <strong>PER RULE</strong> (Business Delivery)</p>
+              </div>
+            </div>
+            <span class="text-sm font-extrabold text-sky-700">${formatRs(totalDriverFees)}</span>
+          </div>
+        </div>
+
+        <!-- Order-by-Order Breakdown -->
+        <div class="bg-white rounded-2xl p-3.5 border border-slate-200 shadow-xs space-y-2.5">
+          <h3 class="text-xs font-bold text-slate-800 border-b border-slate-100 pb-2">Order-by-Order Settlement Breakdown (Rs.)</h3>
+          ${orders.map(o => `
+            <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-1 text-[11px]">
+              <div class="flex items-center justify-between">
+                <span class="font-extrabold text-slate-900">${o.id} • ${o.customerName}</span>
+                <span class="text-[10px] font-semibold px-2 py-0.5 rounded bg-slate-200 text-slate-700">${o.cycle}</span>
+              </div>
+              <div class="grid grid-cols-2 gap-x-3 gap-y-1 text-slate-600 pt-1">
+                <div class="flex justify-between"><span>Materials (${o.fabricBuyKg}kg):</span> <strong>${formatRs(o.payouts.materials)}</strong></div>
+                <div class="flex justify-between"><span>DTF (Per Order):</span> <strong>${formatRs(o.payouts.dtf)}</strong></div>
+                <div class="flex justify-between"><span>Embroidery:</span> <strong>${formatRs(o.payouts.embroidery)}</strong></div>
+                <div class="flex justify-between"><span>Sewing:</span> <strong>${formatRs(o.payouts.sewing)}</strong></div>
+                <div class="flex justify-between"><span>Driver Fee:</span> <strong>${formatRs(o.payouts.driverFee)}</strong></div>
+                <div class="flex justify-between text-indigo-700"><span>Gross Order:</span> <strong>${formatRs(o.totalAmount)}</strong></div>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 8. 5 AUTOCRAT PDFs SUITE MODAL + REAL jsPDF GENERATION
+    // =========================================================================
+
+    let modalPdfState = {
+      orderId: null,
+      activeKey: 'receipt', // 'receipt' | 'buy' | 'cutting' | 'sewing' | 'fifth'
+      justCreated: false
+    };
+
+    function openAutocratSuiteModal(orderId, docKey = 'receipt', justCreated = false) {
+      const order = orders.find(o => o.id === orderId);
+      if (!order) return;
+
+      // In Floor View, if user opens the modal without specifying a floor doc, default to 'cutting' or show 'receipt' lock state cleanly
+      modalPdfState = { orderId, activeKey: docKey, justCreated };
+      renderAutocratSuiteModal();
+      document.getElementById('modal-backdrop').classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function renderAutocratSuiteModal() {
+      const { orderId, activeKey, justCreated } = modalPdfState;
+      const order = orders.find(o => o.id === orderId);
+      if (!order) return;
+
+      const { slots, collarCuffKg } = getOrderPdfSlots(order);
+      const selectedSlot = slots.find(s => s.key === activeKey) || slots[0];
+      const isLockedForFloor = currentRole === 'floor' && selectedSlot.ownerOnly;
+      const modal = document.getElementById('modal-content');
+
+      // 5 Side-by-Side Horizontal Tabs
+      const fiveTabsHtml = `
+        <div class="bg-slate-800 px-2 py-2 flex items-center gap-1 overflow-x-auto no-scrollbar border-t border-slate-700 shrink-0">
+          ${slots.map(slot => {
+            const isActive = slot.key === activeKey;
+            const slotLocked = currentRole === 'floor' && slot.ownerOnly;
+            return `
+              <button onclick="openAutocratSuiteModal('${order.id}', '${slot.key}', ${justCreated})"
+                class="px-2.5 py-1.5 rounded-lg text-[10px] font-bold whitespace-nowrap flex items-center gap-1 transition shrink-0 ${
+                  isActive
+                    ? 'bg-white text-slate-950 shadow-sm ring-2 ring-indigo-400'
+                    : slot.isSkipped
+                    ? 'bg-slate-800/60 text-slate-500 border border-slate-700'
+                    : slotLocked
+                    ? 'bg-amber-950/70 text-amber-300 border border-amber-700/60'
+                    : 'bg-slate-700/80 text-slate-200 hover:bg-slate-700'
+                }">
+                ${slotLocked ? '<span>🔒</span>' : slot.isSkipped ? '<span>⏭️</span>' : '<span>📄</span>'}
+                <span>${slot.tabLabel}</span>
+              </button>
+            `;
+          }).join('')}
+        </div>
+      `;
+
+      let documentBodyHtml = '';
+
+      if (isLockedForFloor) {
+        documentBodyHtml = `
+          <div class="flex-1 overflow-y-auto p-6 bg-slate-100 flex flex-col items-center justify-center text-center space-y-3">
+            <div class="w-14 h-14 rounded-2xl bg-amber-100 border border-amber-300 text-amber-700 flex items-center justify-center text-2xl shadow-xs">
+              🔒
+            </div>
+            <span class="text-[10px] font-extrabold uppercase tracking-wider bg-amber-500/20 text-amber-900 border border-amber-400 px-3 py-1 rounded-full">
+              Owner Only — Customer Pricing Isolated
+            </span>
+            <h3 class="text-sm font-extrabold text-slate-900">1. Customer Receipt PDF Locked</h3>
+            <p class="text-xs text-slate-600 max-w-xs leading-relaxed">
+              In <strong>Floor View</strong>, Document #1 (Customer Receipt with Rs. pricing, deposit split, and customer phone number) is strictly isolated. Floor teams can view and download PDFs #2, #3, #4, and #5.
+            </p>
+            <div class="w-full max-w-xs space-y-2 pt-2">
+              <button onclick="setRole('owner'); openAutocratSuiteModal('${order.id}', 'receipt', ${justCreated});"
+                class="w-full py-2.5 px-4 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl text-xs shadow">
+                Switch to Owner View to View Receipt
+              </button>
+              <button onclick="openAutocratSuiteModal('${order.id}', 'cutting', ${justCreated})"
+                class="w-full py-2 px-4 bg-white border border-slate-300 text-slate-800 font-bold rounded-xl text-xs">
+                Open 3. Cutting Floor PDF Instead
+              </button>
+            </div>
+          </div>
+        `;
+      } else if (selectedSlot.isSkipped) {
+        documentBodyHtml = `
+          <div class="flex-1 overflow-y-auto p-6 bg-slate-100 flex flex-col items-center justify-center text-center space-y-3">
+            <div class="w-14 h-14 rounded-2xl bg-slate-200 border border-slate-300 text-slate-600 flex items-center justify-center text-2xl">
+              ⏭️
+            </div>
+            <span class="text-[10px] font-extrabold uppercase tracking-wider bg-slate-200 text-slate-700 px-3 py-1 rounded-full">
+              Track C: None (Plain Garment)
+            </span>
+            <h3 class="text-sm font-extrabold text-slate-900">5. Decoration (Skipped for Track C)</h3>
+            <p class="text-xs text-slate-600 max-w-xs leading-relaxed">
+              This order uses <strong>Decoration_Type = None</strong>. Autocrat & Make.com #1 automatically skip the 5th Embroidery/DTF PDF and pull cut bundles directly to Sewing & Packing.
+            </p>
+            <button onclick="openAutocratSuiteModal('${order.id}', 'cutting', ${justCreated})"
+              class="py-2.5 px-5 bg-slate-900 text-white font-bold rounded-xl text-xs">
+              View 3. Cutting Ticket PDF
+            </button>
+          </div>
+        `;
+      } else {
+        documentBodyHtml = `
+          <div class="flex-1 overflow-y-auto app-scroll p-3.5 bg-slate-200/80 space-y-3">
+            ${justCreated ? `
+              <div class="bg-emerald-600 text-white rounded-xl p-3 shadow-sm flex items-start gap-2.5">
+                <i data-lucide="sparkles" class="w-5 h-5 text-amber-300 shrink-0 mt-0.5"></i>
+                <div class="text-xs">
+                  <strong class="block">5 Autocrat PDFs Generated!</strong>
+                  <span class="text-[11px] text-emerald-100">Switch tabs above to inspect all 5 documents or download real <code>.pdf</code> files below.</span>
+                </div>
+              </div>
+            ` : ''}
+
+            <!-- Crisp HTML A4 Document Sheet Preview -->
+            <div class="bg-white border border-slate-300 rounded-xl shadow-md p-4 space-y-3 text-slate-900">
+              ${renderHtmlA4Preview(order, selectedSlot, collarCuffKg)}
+            </div>
+          </div>
+
+          <!-- Sticky Download Real .pdf Action Footer -->
+          <div class="p-3 bg-white border-t border-slate-200 space-y-2 shrink-0">
+            <div class="flex items-center gap-2">
+              <button onclick="downloadSingleJsPdf('${order.id}', '${selectedSlot.key}')"
+                class="flex-1 py-2.5 px-3 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl text-xs flex items-center justify-center gap-1.5 shadow-sm transition">
+                <i data-lucide="file-down" class="w-4 h-4"></i>
+                <span>Download This PDF (.pdf)</span>
+              </button>
+              <button onclick="downloadAllFivePdfs('${order.id}')"
+                class="py-2.5 px-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-xs flex items-center justify-center gap-1.5 shadow-sm shrink-0 transition">
+                <i data-lucide="layers" class="w-4 h-4"></i>
+                <span>Download All 5 PDFs</span>
+              </button>
+            </div>
+          </div>
+        `;
+      }
+
+      modal.innerHTML = `
+        <!-- Modal Header -->
+        <div class="bg-slate-900 text-white px-4 py-3 flex items-center justify-between shrink-0">
+          <div class="flex items-center gap-2">
+            <div class="w-7 h-7 rounded-lg bg-indigo-600 flex items-center justify-center text-xs font-bold">5</div>
+            <div>
+              <span class="text-xs font-extrabold block leading-none">
+                ${justCreated ? '5 Autocrat PDFs Generated!' : `Autocrat PDFs • ${order.id}`}
+              </span>
+              <span class="text-[10px] text-slate-400">${order.decoration} Track • Trello ${order.trelloCardId}</span>
+            </div>
+          </div>
+          <button onclick="closeModal()" class="text-slate-400 hover:text-white p-1 rounded-lg bg-slate-800">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+
+        <!-- 5 Side-by-Side Tabs -->
+        ${fiveTabsHtml}
+
+        <!-- Active A4 Preview & Download Footer -->
+        ${documentBodyHtml}
+      `;
+      lucide.createIcons();
+    }
+
+    /**
+     * Renders the crisp HTML A4 document preview inside the modal drawer.
+     */
+    function renderHtmlA4Preview(order, slot, collarCuffKg) {
+      const floorStampHtml = !slot.ownerOnly ? `
+        <div class="bg-amber-50 border-2 border-amber-500 text-amber-950 rounded-lg px-2.5 py-1.5 text-[10px] font-extrabold uppercase tracking-wide text-center">
+          FLOOR COPY — CUSTOMER PRICING & CONTACTS STRIPPED
+        </div>
+      ` : '';
+
+      const sizeTableHtml = `
+        <div class="border border-slate-300 rounded-lg overflow-hidden">
+          <div class="bg-slate-100 px-2.5 py-1.5 text-[10px] font-extrabold uppercase text-slate-700 border-b border-slate-300 flex justify-between">
+            <span>Size Breakdown Matrix (S – 2XL)</span>
+            <span>Total Qty: ${order.qty} pcs</span>
+          </div>
+          <div class="grid grid-cols-5 divide-x divide-slate-300 text-center bg-white">
+            ${['S', 'M', 'L', 'XL', '2XL'].map(sz => `
+              <div class="py-1.5">
+                <span class="block text-[9px] font-bold text-slate-500">${sz}</span>
+                <span class="text-xs font-extrabold text-slate-900">${order.sizes[sz] || 0}</span>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `;
+
+      if (slot.key === 'receipt') {
+        const balancePct = 100 - order.depositPct;
+        return `
+          <div class="flex items-start justify-between border-b-2 border-slate-900 pb-2.5">
+            <div>
+              <span class="text-[9px] font-extrabold uppercase tracking-widest text-indigo-700 block">AUTOCRAT DOC #1 OF 5 • OWNER COPY</span>
+              <h4 class="text-sm font-extrabold text-slate-950">CUSTOMER ORDER RECEIPT</h4>
+              <span class="text-[10px] text-slate-500 font-mono">${slot.fileName}</span>
+            </div>
+            <div class="text-right">
+              <span class="text-xs font-extrabold text-slate-900 block">${order.id}</span>
+              <span class="text-[10px] font-bold bg-amber-100 text-amber-900 px-2 py-0.5 rounded">${order.speed} (${order.slaDays})</span>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2 text-[11px] bg-slate-50 p-2.5 rounded-lg border border-slate-200">
+            <div>
+              <span class="text-[9px] uppercase font-bold text-slate-400 block">Customer & Contact</span>
+              <strong class="text-slate-900 block">${order.customerName}</strong>
+              <span class="text-slate-700">${order.phone}</span>
+            </div>
+            <div class="text-right">
+              <span class="text-[9px] uppercase font-bold text-slate-400 block">Order Specs</span>
+              <strong class="text-slate-900 block">${order.qty} pcs • ${order.gsm} GSM</strong>
+              <span class="text-slate-700">${order.fabricColor} • ${order.decoration}</span>
+            </div>
+          </div>
+
+          ${sizeTableHtml}
+
+          <div class="border border-slate-300 rounded-lg p-2.5 space-y-1.5 text-[11px]">
+            <div class="flex justify-between text-slate-700">
+              <span>Unit Rate (${order.qty} pcs × ${formatRs(order.unitPrice)})</span>
+              <strong class="text-slate-950">${formatRs(order.totalAmount)}</strong>
+            </div>
+            <div class="flex justify-between text-emerald-700 font-semibold border-t border-slate-200 pt-1.5">
+              <span>Deposit Verified (${order.depositPct}%)</span>
+              <span>- ${formatRs(order.depositPaid)}</span>
+            </div>
+            <div class="flex justify-between text-rose-700 font-extrabold text-xs border-t border-slate-300 pt-1.5">
+              <span>Hold-Gate Balance Due (${balancePct}%)</span>
+              <span>${order.balancePaidInFull ? 'Rs. 0 (PAID IN FULL)' : formatRs(order.balanceDue)}</span>
+            </div>
+          </div>
+
+          <div class="text-[10px] text-slate-500 flex justify-between pt-1 border-t border-slate-200">
+            <span>Fulfillment: <strong>${order.fulfillmentType}</strong></span>
+            <span>Trello Ref: <strong>${order.trelloCardId}</strong></span>
+          </div>
+        `;
+      }
+
+      if (slot.key === 'buy') {
+        return `
+          ${floorStampHtml}
+          <div class="flex items-start justify-between border-b-2 border-emerald-800 pb-2.5">
+            <div>
+              <span class="text-[9px] font-extrabold uppercase tracking-widest text-emerald-700 block">AUTOCRAT DOC #2 OF 5</span>
+              <h4 class="text-sm font-extrabold text-slate-950">MATERIAL BUY SHEET</h4>
+              <span class="text-[10px] text-slate-500 font-mono">${slot.fileName}</span>
+            </div>
+            <div class="text-right">
+              <span class="text-xs font-extrabold text-slate-900 block">${order.id}</span>
+              <span class="text-[10px] font-bold bg-emerald-100 text-emerald-900 px-2 py-0.5 rounded">${order.gsm} GSM</span>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2 text-center bg-emerald-50 border border-emerald-200 rounded-lg p-2.5">
+            <div>
+              <span class="text-[9px] font-bold text-emerald-800 uppercase block">Fabric_Buy_Kg</span>
+              <strong class="text-sm font-extrabold text-emerald-950">${order.fabricBuyKg.toFixed(1)} kg</strong>
+              <span class="text-[9px] text-emerald-700 block">0.5kg step + 5% waste</span>
+            </div>
+            <div>
+              <span class="text-[9px] font-bold text-emerald-800 uppercase block">Collar/Cuff Rib</span>
+              <strong class="text-sm font-extrabold text-emerald-950">${collarCuffKg.toFixed(1)} kg</strong>
+              <span class="text-[9px] text-emerald-700 block">Matching Dye Lot</span>
+            </div>
+            <div>
+              <span class="text-[9px] font-bold text-emerald-800 uppercase block">Colorway</span>
+              <strong class="text-xs font-extrabold text-slate-900 block">${order.fabricColor}</strong>
+              <span class="text-[9px] text-slate-600 block">Single Jersey</span>
+            </div>
+          </div>
+
+          ${sizeTableHtml}
+
+          <div class="bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-[11px] space-y-1">
+            <div>• <strong>Fabric Math Rule:</strong> Rounded up to nearest 0.5 kg step including 5% cutting waste.</div>
+            <div>• <strong>Settlement Rule:</strong> Fabric & collars/cuffs settle PER ORDER upon weight slip check.</div>
+          </div>
+        `;
+      }
+
+      if (slot.key === 'cutting') {
+        const handoffText = order.decoration === 'Embroidery'
+          ? 'EARLY-PULL HANDOFF: Bundle cut panels and pull immediately to Embroidery Dept.'
+          : order.decoration === 'DTF'
+          ? 'PARALLEL PRESS HANDOFF: Pair cut panels with DTF Print Queue transfers at Heat Press.'
+          : 'DIRECT PULL HANDOFF: Track C (Plain) — Skip decoration & route directly to Sewing & Packing.';
+
+        return `
+          ${floorStampHtml}
+          <div class="flex items-start justify-between border-b-2 border-amber-600 pb-2.5">
+            <div>
+              <span class="text-[9px] font-extrabold uppercase tracking-widest text-amber-700 block">AUTOCRAT DOC #3 OF 5</span>
+              <h4 class="text-sm font-extrabold text-slate-950">CUTTING DEPT JOB TICKET</h4>
+              <span class="text-[10px] text-slate-500 font-mono">${slot.fileName}</span>
+            </div>
+            <div class="text-right">
+              <span class="text-xs font-extrabold text-slate-900 block">${order.id}</span>
+              <span class="text-[10px] font-bold bg-amber-100 text-amber-900 px-2 py-0.5 rounded">${order.speed} (${order.slaDays})</span>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2 text-center bg-slate-50 border border-slate-200 rounded-lg p-2 text-[11px]">
+            <div><span class="text-[9px] text-slate-500 block">Fabric GSM</span><strong>${order.gsm} GSM</strong></div>
+            <div><span class="text-[9px] text-slate-500 block">Colorway</span><strong>${order.fabricColor}</strong></div>
+            <div><span class="text-[9px] text-slate-500 block">Issued Roll</span><strong>${order.fabricBuyKg.toFixed(1)} kg</strong></div>
+          </div>
+
+          ${sizeTableHtml}
+
+          <div class="bg-amber-50 border border-amber-300 rounded-lg p-2.5 text-[11px] text-amber-950">
+            <span class="text-[10px] font-extrabold uppercase text-amber-800 block mb-0.5">Floor Handoff Instruction</span>
+            <p class="font-semibold leading-snug">${handoffText}</p>
+          </div>
+        `;
+      }
+
+      if (slot.key === 'sewing') {
+        return `
+          ${floorStampHtml}
+          <div class="flex items-start justify-between border-b-2 border-sky-700 pb-2.5">
+            <div>
+              <span class="text-[9px] font-extrabold uppercase tracking-widest text-sky-700 block">AUTOCRAT DOC #4 OF 5</span>
+              <h4 class="text-sm font-extrabold text-slate-950">SEWING & PACKING TICKET</h4>
+              <span class="text-[10px] text-slate-500 font-mono">${slot.fileName}</span>
+            </div>
+            <div class="text-right">
+              <span class="text-xs font-extrabold text-slate-900 block">${order.id}</span>
+              <span class="text-[10px] font-bold bg-sky-100 text-sky-900 px-2 py-0.5 rounded">${order.cycle}</span>
+            </div>
+          </div>
+
+          ${sizeTableHtml}
+
+          <div class="border border-slate-300 rounded-lg p-2.5 space-y-1.5 text-[11px]">
+            <span class="text-[10px] font-extrabold uppercase text-slate-700 block">Assembly, QC & Hold-Gate Rule</span>
+            <div>• 4-thread overlock seams + twin-needle bottom & sleeve hem (${order.gsm} GSM).</div>
+            ${order.decoration === 'DTF'
+              ? '<div class="font-bold text-pink-800">• MANDATORY QC: Perform DTF adhesion & stretch check before poly-bagging.</div>'
+              : '<div>• Attach woven size labels (S–2XL) & verify thread trimming.</div>'
+            }
+            <div class="font-bold text-rose-800">• HOLD GATE: Pull finished cartons early to "4. Hold - Awaiting Balance".</div>
+          </div>
+        `;
+      }
+
+      // 5th Conditional Document (Embroidery or DTF)
+      if (order.decoration === 'Embroidery') {
+        return `
+          ${floorStampHtml}
+          <div class="flex items-start justify-between border-b-2 border-purple-700 pb-2.5">
+            <div>
+              <span class="text-[9px] font-extrabold uppercase tracking-widest text-purple-700 block">AUTOCRAT DOC #5 OF 5 • TRACK A</span>
+              <h4 class="text-sm font-extrabold text-slate-950">EMBROIDERY DEPT PDF</h4>
+              <span class="text-[10px] text-slate-500 font-mono">${slot.fileName}</span>
+            </div>
+            <div class="text-right">
+              <span class="text-xs font-extrabold text-slate-900 block">${order.id}</span>
+              <span class="text-[10px] font-bold bg-purple-100 text-purple-900 px-2 py-0.5 rounded">${order.cycle}</span>
+            </div>
+          </div>
+
+          ${sizeTableHtml}
+
+          <div class="bg-purple-50 border border-purple-200 rounded-lg p-2.5 space-y-1 text-[11px] text-purple-950">
+            <span class="text-[10px] font-extrabold uppercase text-purple-800 block">Embroidery Machine Setup</span>
+            <div>• <strong>Placement:</strong> Left Chest (3.5" width) with cut-away backing stabilizer.</div>
+            <div>• <strong>Stitch Spec:</strong> ~8,500 stitches • Clean jump threads before bundling.</div>
+            <div>• <strong>Next Station:</strong> Hand off completed panels directly to Sewing & Packing.</div>
+          </div>
+        `;
+      }
+
+      return `
+        ${floorStampHtml}
+        <div class="flex items-start justify-between border-b-2 border-pink-700 pb-2.5">
+          <div>
+            <span class="text-[9px] font-extrabold uppercase tracking-widest text-pink-700 block">AUTOCRAT DOC #5 OF 5 • TRACK B</span>
+            <h4 class="text-sm font-extrabold text-slate-950">DTF PRINT QUEUE PDF</h4>
+            <span class="text-[10px] text-slate-500 font-mono">${slot.fileName}</span>
+          </div>
+          <div class="text-right">
+            <span class="text-xs font-extrabold text-slate-900 block">${order.id}</span>
+            <span class="text-[10px] font-bold bg-pink-100 text-pink-900 px-2 py-0.5 rounded">Paid PER ORDER</span>
+          </div>
+        </div>
+
+        ${sizeTableHtml}
+
+        <div class="bg-pink-50 border border-pink-200 rounded-lg p-2.5 space-y-1 text-[11px] text-pink-950">
+          <span class="text-[10px] font-extrabold uppercase text-pink-800 block">Parallel Print & Heat Press Guide</span>
+          <div>• <strong>Film Transfers:</strong> A4 Chest Logo + Inner Neck Size Tag (${order.qty} sets).</div>
+          <div>• <strong>Heat Press:</strong> 155°C for 12s, cold peel, 5s Teflon finish press.</div>
+          <div>• <strong>Parallel Sync:</strong> Deliver sticker sheets to Cutting + DTF Press station.</div>
+        </div>
+      `;
+    }
+
+    /**
+     * Generates a genuine, formatted A4 .pdf file using jsPDF and triggers an immediate browser download!
+     */
+    function buildJsPdfDocument(order, slot) {
+      if (!window.jspdf || !window.jspdf.jsPDF) {
+        showToast('jsPDF library is loading, please try again in a second.', 'warning');
+        return null;
+      }
+
+      const { jsPDF } = window.jspdf;
+      const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+      const { collarCuffKg } = getOrderPdfSlots(order);
+
+      // Header Banner
+      doc.setFillColor(15, 23, 42); // Slate-900
+      doc.rect(14, 14, 182, 24, 'F');
+
+      doc.setTextColor(255, 255, 255);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(14);
+      doc.text('T-SHIRT PRODUCTION OS — AUTOCRAT PDF', 20, 24);
+
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(9);
+      doc.setTextColor(148, 163, 184);
+      doc.text(`Document #${slot.number} of 5  |  Order ID: ${order.id}  |  Trello: ${order.trelloCardId}  |  Track: ${order.decoration}`, 20, 32);
+
+      let y = 46;
+
+      // Floor Isolation Warning Banner for Floor Docs (#2, #3, #4, #5)
+      if (!slot.ownerOnly) {
+        doc.setFillColor(254, 243, 199); // Amber-100
+        doc.setDrawColor(217, 119, 6);
+        doc.rect(14, y, 182, 10, 'FD');
+        doc.setTextColor(146, 64, 14);
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(9);
+        doc.text('FLOOR COPY — CUSTOMER PRICING & CONTACTS STRIPPED', 105, y + 6.5, { align: 'center' });
+        y += 16;
+      }
+
+      // Document Title
+      doc.setTextColor(15, 23, 42);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(15);
+      doc.text(slot.title.toUpperCase(), 14, y);
+      y += 6;
+
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(10);
+      doc.setTextColor(71, 85, 105);
+      doc.text(slot.subtitle, 14, y);
+      y += 8;
+
+      // Divider Line
+      doc.setDrawColor(203, 213, 225);
+      doc.line(14, y, 196, y);
+      y += 8;
+
+      // Order Metadata Grid
+      doc.setTextColor(15, 23, 42);
+      doc.setFontSize(10);
+      doc.setFont('helvetica', 'bold');
+      doc.text('GARMENT & SLA SPECIFICATIONS', 14, y);
+      y += 6;
+
+      doc.setFont('helvetica', 'normal');
+      doc.text(`Order ID: ${order.id}`, 14, y);
+      doc.text(`Fabric GSM: ${order.gsm} GSM (${order.fabricColor})`, 105, y);
+      y += 6;
+      doc.text(`Total Quantity: ${order.qty} pcs`, 14, y);
+      doc.text(`Fabric Buy Kg: ${order.fabricBuyKg.toFixed(1)} kg (0.5kg step + 5% waste)`, 105, y);
+      y += 6;
+      doc.text(`SLA Speed: ${order.speed} (${order.slaDays})`, 14, y);
+      doc.text(`Decoration Track: ${order.decoration}`, 105, y);
+      y += 10;
+
+      // Size Breakdown Table
+      doc.setFont('helvetica', 'bold');
+      doc.text('SIZE BREAKDOWN MATRIX (S - 2XL)', 14, y);
+      y += 4;
+
+      const sizes = ['S', 'M', 'L', 'XL', '2XL'];
+      const colW = 182 / 5;
+      sizes.forEach((sz, idx) => {
+        const x = 14 + idx * colW;
+        doc.setFillColor(241, 245, 249);
+        doc.setDrawColor(148, 163, 184);
+        doc.rect(x, y, colW, 8, 'FD');
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(9);
+        doc.text(sz, x + colW / 2, y + 5.5, { align: 'center' });
+
+        doc.setFillColor(255, 255, 255);
+        doc.rect(x, y + 8, colW, 9, 'FD');
+        doc.setFontSize(10);
+        doc.text(String(order.sizes[sz] || 0), x + colW / 2, y + 14, { align: 'center' });
+      });
+      y += 25;
+
+      // Document-Specific Section
+      if (slot.key === 'receipt') {
+        const balancePct = 100 - order.depositPct;
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(11);
+        doc.text('OWNER GATE 1 — CUSTOMER & COMMERCIAL SUMMARY (LKR)', 14, y);
+        y += 7;
+
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(10);
+        doc.text(`Customer Name: ${order.customerName}`, 14, y);
+        doc.text(`Contact Phone: ${order.phone}`, 115, y);
+        y += 7;
+        doc.text(`Unit Price: ${formatRs(order.unitPrice)} / shirt`, 14, y);
+        doc.text(`Fulfillment: ${order.fulfillmentType}`, 115, y);
+        y += 10;
+
+        doc.setFillColor(238, 242, 255);
+        doc.setDrawColor(99, 102, 241);
+        doc.rect(14, y, 182, 28, 'FD');
+        doc.setFont('helvetica', 'bold');
+        doc.text(`Gross Order Total (${order.qty} pcs): ${formatRs(order.totalAmount)}`, 20, y + 8);
+        doc.setTextColor(4, 120, 87);
+        doc.text(`Deposit Paid (${order.depositPct}% Verified): ${formatRs(order.depositPaid)}`, 20, y + 16);
+        doc.setTextColor(190, 18, 60);
+        doc.text(`Hold-Gate Balance Due (${balancePct}%): ${order.balancePaidInFull ? 'Rs. 0 (PAID IN FULL)' : formatRs(order.balanceDue)}`, 20, y + 24);
+        doc.setTextColor(15, 23, 42);
+        y += 36;
+      } else if (slot.key === 'buy') {
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(11);
+        doc.text('PURCHASING & FABRIC ISSUE REQUIREMENTS', 14, y);
+        y += 7;
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(10);
+        doc.text(`• Main Body Fabric (${order.gsm} GSM ${order.fabricColor}): ${order.fabricBuyKg.toFixed(1)} kg`, 14, y);
+        y += 6;
+        doc.text(`• Matching Collar / Cuff Rib Knit: ${collarCuffKg.toFixed(1)} kg`, 14, y);
+        y += 6;
+        doc.text('• Formula: Net garment weight + 5% cutting waste, rounded up in 0.5 kg steps.', 14, y);
+        y += 6;
+        doc.text('• Settlement Rule: Materials settle PER ORDER upon supplier weight slip verification.', 14, y);
+        y += 12;
+      } else if (slot.key === 'cutting') {
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(11);
+        doc.text('CUTTING DEPARTMENT INSTRUCTIONS & HANDOFF RULE', 14, y);
+        y += 7;
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(10);
+        const rule = order.decoration === 'Embroidery'
+          ? '• EARLY-PULL HANDOFF: Bundle cut front/sleeve panels and pull immediately to Embroidery Dept.'
+          : order.decoration === 'DTF'
+          ? '• PARALLEL PRESS HANDOFF: Pair cut panels with DTF Print Queue transfers at Heat Press.'
+          : '• DIRECT PULL HANDOFF: Track C (Plain) — Skip decoration & route directly to Sewing & Packing.';
+        const lines = doc.splitTextToSize(rule, 180);
+        doc.text(lines, 14, y);
+        y += lines.length * 6 + 6;
+      } else if (slot.key === 'sewing') {
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(11);
+        doc.text('SEWING, QUALITY CONTROL & HOLD-GATE RELEASE', 14, y);
+        y += 7;
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(10);
+        doc.text(`• Stitch Spec: 4-thread overlock + twin-needle hem (${order.gsm} GSM).`, 14, y);
+        y += 6;
+        doc.text(`• Payout Cycle: ${order.cycle} (Settled 15th & End of Month).`, 14, y);
+        y += 6;
+        doc.text('• Hold Gate Rule: Pull finished cartons early to "4. Hold - Awaiting Balance".', 14, y);
+        y += 12;
+      } else if (slot.key === 'fifth') {
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(11);
+        doc.text(order.decoration === 'Embroidery' ? 'EMBROIDERY DEPT SPECIFICATION' : 'DTF PRINT QUEUE SPECIFICATION', 14, y);
+        y += 7;
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(10);
+        if (order.decoration === 'Embroidery') {
+          doc.text('• Placement: Left Chest (3.5" wide) with cut-away stabilizer backing.', 14, y);
+          y += 6;
+          doc.text(`• Settlement Cycle: ${order.cycle} (15th & End of Month).`, 14, y);
+          y += 6;
+          doc.text('• Handoff: Route embroidered panels directly to Sewing & Packing.', 14, y);
+        } else {
+          doc.text(`• Print Quantity: ${order.qty} full transfer sets (A4 Front + Neck Label).`, 14, y);
+          y += 6;
+          doc.text('• Heat Press: 155 C for 12 sec medium pressure, cold peel, 5 sec finish.', 14, y);
+          y += 6;
+          doc.text('• Settlement Rule: Paid PER ORDER upon print completion.', 14, y);
+        }
+        y += 12;
+      }
+
+      // Footer
+      doc.setDrawColor(203, 213, 225);
+      doc.line(14, 274, 196, 274);
+      doc.setFontSize(8);
+      doc.setTextColor(100, 116, 139);
+      doc.text(`Generated by T-Shirt Production OS  •  File: ${slot.fileName}  •  Role: ${currentRole.toUpperCase()}`, 14, 280);
+
+      return doc;
+    }
+
+    function downloadSingleJsPdf(orderId, docKey) {
+      const order = orders.find(o => o.id === orderId);
+      if (!order) return;
+      const { slots } = getOrderPdfSlots(order);
+      const slot = slots.find(s => s.key === docKey) || slots[0];
+
+      if (currentRole === 'floor' && slot.ownerOnly) {
+        showToast('Locked in Floor View: Switch to Owner View to download Receipt #1.', 'error');
+        return;
+      }
+      if (slot.isSkipped) {
+        showToast('Skipped for Track C (Plain / No Decoration).', 'info');
+        return;
+      }
+
+      const doc = buildJsPdfDocument(order, slot);
+      if (doc) {
+        doc.save(slot.fileName);
+        showToast(`Downloaded ${slot.fileName}`, 'success');
+      }
+    }
+
+    function downloadAllFivePdfs(orderId) {
+      const order = orders.find(o => o.id === orderId);
+      if (!order) return;
+      const { slots } = getOrderPdfSlots(order);
+
+      let downloadedCount = 0;
+      slots.forEach((slot, idx) => {
+        if (slot.isSkipped) return;
+        if (currentRole === 'floor' && slot.ownerOnly) return;
+
+        setTimeout(() => {
+          const doc = buildJsPdfDocument(order, slot);
+          if (doc) doc.save(slot.fileName);
+        }, idx * 250);
+        downloadedCount++;
+      });
+
+      showToast(
+        currentRole === 'floor'
+          ? `Downloading ${downloadedCount} Floor-Safe PDFs (Receipt #1 isolated)...`
+          : `Downloading all ${downloadedCount} Autocrat PDFs for ${order.id}...`,
+        'success'
+      );
+    }
+
+    // =========================================================================
+    // 9. REWORK LOOP MODAL (HOLD GATE)
+    // =========================================================================
+
+    function openReworkModal(orderId) {
+      const order = orders.find(o => o.id === orderId);
+      if (!order) return;
+
+      const modal = document.getElementById('modal-content');
+      modal.innerHTML = `
+        <div class="bg-amber-600 text-white px-4 py-3 flex items-center justify-between shrink-0">
+          <div class="flex items-center gap-2">
+            <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+            <span class="text-xs font-bold">Hold-Gate Rework Loop (${order.id})</span>
+          </div>
+          <button onclick="closeModal()" class="text-amber-100 hover:text-white">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+
+        <div class="p-4 space-y-3 text-xs overflow-y-auto flex-1">
+          <p class="text-[11px] text-slate-600">
+            Log a defect caught at Hold Gate. System enforces <strong>no duplicate payout adjustments</strong> per Fault Dept.
+          </p>
+
+          <div>
+            <label class="block text-[11px] font-bold text-slate-700 mb-1">Fault_Dept</label>
+            <select id="rw-dept" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold">
+              <option value="Cutting">Cutting</option>
+              <option value="Embroidery">Embroidery</option>
+              <option value="DTF">DTF</option>
+              <option value="Sewing">Sewing</option>
+            </select>
+          </div>
+
+          <div>
+            <label class="block text-[11px] font-bold text-slate-700 mb-1">Payout_Adjustment (Rs.)</label>
+            <input id="rw-adj" type="number" step="100" value="-1500"
+              class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold" />
+          </div>
+
+          <div>
+            <label class="block text-[11px] font-bold text-slate-700 mb-1">Defect Reason</label>
+            <input id="rw-note" type="text" value="Collar stitching rework"
+              class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs" />
+          </div>
+
+          <div class="flex gap-2 pt-2">
+            <button onclick="closeModal()" class="flex-1 py-2.5 bg-slate-100 text-slate-700 font-bold rounded-xl">Cancel</button>
+            <button onclick="submitRework('${order.id}')" class="flex-1 py-2.5 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-xl">
+              Log Rework
+            </button>
+          </div>
+        </div>
+      `;
+      document.getElementById('modal-backdrop').classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function submitRework(orderId) {
+      const order = orders.find(o => o.id === orderId);
+      if (!order) return;
+
+      const faultDept = document.getElementById('rw-dept').value;
+      const adjustment = parseFloat(document.getElementById('rw-adj').value) || 0;
+      const note = document.getElementById('rw-note').value.trim() || 'QC Rework';
+
+      if (order.reworks.some(r => r.faultDept === faultDept)) {
+        showToast(`Duplicate blocked: Rework for ${faultDept} already logged on ${order.id}`, 'error');
+        closeModal();
+        return;
+      }
+
+      if (!Number.isFinite(adjustment) || adjustment > 0) { showToast('Enter a zero or negative payout adjustment.', 'error'); return; }
+      order.reworks.push({ faultDept, adjustment, note, loggedAt: new Date().toISOString() });
+      if (faultDept === 'Sewing') order.payouts.sewing = Math.max(0, order.payouts.sewing + adjustment);
+      if (faultDept === 'Embroidery') order.payouts.embroidery = Math.max(0, order.payouts.embroidery + adjustment);
+      if (faultDept === 'DTF') order.payouts.dtf = Math.max(0, order.payouts.dtf + adjustment);
+
+      closeModal();
+      showToast(`Rework logged for ${faultDept} (${formatRs(adjustment)})`, 'warning');
+      renderApp();
+    }
+
+    function closeModal() {
+      document.getElementById('modal-backdrop').classList.add('hidden');
+    }
+
+    // =========================================================================
+    // 10. BOOTSTRAP
+    // =========================================================================
+    window.onload = function () {
+      restoreData();
+      switchTab('production');
+    };
+  </script>
+</body>
+</html>
