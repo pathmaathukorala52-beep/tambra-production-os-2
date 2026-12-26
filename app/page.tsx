@@ -44,7 +44,7 @@ type ProductionStage =
   | 'finishing' | 'quality_check' | 'packing';
 
 type TaskStatus =
-  | 'pending' | 'in_progress' | 'completed';
+  | 'queued' | 'in_progress' | 'blocked' | 'done';
 
 type ProductionTask = {
   id: string;
@@ -479,7 +479,7 @@ export default function Home() {
         'Completed quantity must be between 0 and ' +
         task.planned_quantity + '.'
       );
-  return;
+      return;
     }
 
     let newStatus: TaskStatus = 'queued';
@@ -971,7 +971,7 @@ export default function Home() {
                   <div className="bg-white border border-stone-200 rounded-xl p-3">
                     <p className="text-xs text-stone-500">Completed</p>
                     <p className="text-2xl font-semibold">
-                      {tasks.filter(t => t.status === 'completed').length}
+                      {tasks.filter(t => t.status === 'done').length}
                     </p>
                   </div>
                 </div>
@@ -1013,11 +1013,13 @@ export default function Home() {
                             <div className="text-right">
                               <span className={
                                 'inline-block rounded-full px-3 py-1 text-xs ' +
-                                (task.status === 'completed'
+                                (task.status === 'done'
                                   ? 'bg-green-100 text-green-800'
                                   : task.status === 'in_progress'
                                     ? 'bg-blue-100 text-blue-800'
-                                    : 'bg-stone-100 text-stone-700')
+                                    : task.status === 'blocked'
+                                      ? 'bg-red-100 text-red-800'
+                                      : 'bg-stone-100 text-stone-700')
                               }>
                                 {labelStage(task.status)}
                               </span>
