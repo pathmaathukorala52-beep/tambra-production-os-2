@@ -83,6 +83,30 @@ type Payment = {
   recorded_by: string;
 };
 
+type Expense = {
+  id: string;
+  organization_id: string;
+  category: string;
+  description: string;
+  amount_lkr: number;
+  expense_date: string;
+  reference: string | null;
+  recorded_by: string | null;
+  created_at: string;
+};
+
+const expenseCategories = [
+  'Materials',
+  'Labour',
+  'Printing & Embroidery',
+  'Transport & Delivery',
+  'Utilities',
+  'Rent',
+  'Maintenance',
+  'Other'
+];
+
+
 const statuses: OrderStatus[] = [
   'quote', 'confirmed', 'cutting', 'sewing',
   'decoration', 'quality_check', 'hold',
