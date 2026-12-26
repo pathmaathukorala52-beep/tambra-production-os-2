@@ -1,80 +1,32 @@
-
 'use client';
 
 import { useEffect, useState } from 'react';
 import { createClient } from '../lib/supabase';
 import {
-  Factory, ShieldCheck, Package, Users, ClipboardList,
-  Wallet, LogOut, RefreshCw, Plus, ArrowLeft
+  Factory, ShieldCheck, Package, Users, Wallet,
+  ClipboardList, LogOut, RefreshCw, Plus, ArrowLeft
 } from 'lucide-react';
 
-type Role =
-  | 'owner' | 'manager' | 'production' | 'inventory' | 'finance';
-
-type Profile = {
-  full_name: string | null;
-  role: Role;
-  organization_id: string;
-};
-
-type Employee = {
-  id: string;
-  full_name: string | null;
-  role: Role;
-};
-
-type OrderStatus =
-  | 'quote' | 'confirmed' | 'cutting' | 'sewing'
-  | 'decoration' | 'quality_check' | 'hold'
-  | 'dispatched' | 'cancelled';
-
+type Role = 'owner' | 'manager' | 'production' | 'inventory' | 'finance';
+type Profile = { full_name: string | null; role: Role; organization_id: string };
+type Employee = { id: string; full_name: string | null; role: Role };
+type OrderStatus = 'quote' | 'confirmed' | 'cutting' | 'sewing' | 'decoration' | 'quality_check' | 'hold' | 'dispatched' | 'cancelled';
 type Order = {
-  id: string;
-  order_number: string;
-  product_name: string | null;
-  quantity: number;
-  total_lkr: number | null;
-  status: OrderStatus;
-  fabric_colour: string | null;
-  created_at: string;
+  id: string; order_number: string; product_name: string | null;
+  quantity: number; total_lkr: number | null; status: OrderStatus;
+  fabric_colour: string | null; created_at: string;
 };
-
-type ProductionStage =
-  | 'cutting' | 'sewing' | 'embroidery' | 'dtf'
-  | 'finishing' | 'quality_check' | 'packing';
-
-type TaskStatus =
-  | 'queued' | 'in_progress' | 'blocked' | 'done';
-
+type ProductionStage = 'cutting' | 'sewing' | 'embroidery' | 'dtf' | 'finishing' | 'quality_check' | 'packing';
+type TaskStatus = 'queued' | 'in_progress' | 'blocked' | 'done';
 type ProductionTask = {
-  id: string;
-  order_id: string;
-  stage: ProductionStage;
-  assigned_to: string | null;
-  status: TaskStatus;
-  planned_quantity: number;
-  completed_quantity: number;
-  started_at: string | null;
-  completed_at: string | null;
-  notes: string | null;
-  created_at: string;
+  id: string; order_id: string; stage: ProductionStage; assigned_to: string | null;
+  status: TaskStatus; planned_quantity: number; completed_quantity: number;
+  started_at: string | null; completed_at: string | null;
+  notes: string | null; created_at: string;
 };
 
-const statuses: OrderStatus[] = [
-  'quote', 'confirmed', 'cutting', 'sewing',
-  'decoration', 'quality_check', 'hold',
-  'dispatched', 'cancelled'
-];
-
-const stages: ProductionStage[] = [
-  'cutting',
-  'sewing',
-  'embroidery',
-  'dtf',
-  'finishing',
-  'quality_check',
-  'packing'
-];
+const statuses: OrderStatus[] = ['quote', 'confirmed', 'cutting', 'sewing', 'decoration', 'quality_check', 'hold', 'dispatched', 'cancelled'];
+const stages: ProductionStage[] = ['cutting', 'sewing', 'embroidery', 'dtf', 'finishing', 'quality_check', 'packing'];
 
 const tiles = [
   { name: 'Orders', detail: 'Customer orders and order status', icon: ClipboardList },
@@ -84,11 +36,8 @@ const tiles = [
   { name: 'Finance', detail: 'Payments, costs and balances in LKR', icon: Wallet },
 ];
 
-const inputClass =
-  'mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm';
-
-const labelStage = (value: string) =>
-  value.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+const inputClass = 'mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm';
+const labelStage = (value: string) => value.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
 
 export default function Home() {
   const [email, setEmail] = useState('');
@@ -96,18 +45,10 @@ export default function Home() {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [status, setStatus] = useState('Checking session…');
   const [busy, setBusy] = useState(false);
-
-  const [supabase, setSupabase] =
-    useState<ReturnType<typeof createClient> | null>(null);
-
-  const [page, setPage] = useState<
-    'dashboard' | 'orders' | 'new-order' |
-    'production' | 'new-task'
-  >('dashboard');
-
+  const [supabase, setSupabase] = useState<ReturnType<typeof createClient> | null>(null);
+  const [page, setPage] = useState<'dashboard' | 'orders' | 'new-order' | 'production' | 'new-task'>('dashboard');
   const [orders, setOrders] = useState<Order[]>([]);
 
-  // Order form
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
   const [productName, setProductName] = useState('Premium Heavyweight T-shirt');
@@ -124,7 +65,6 @@ export default function Home() {
     { size: 'XL', quantity: '0' },
   ]);
 
-  // Production management
   const [tasks, setTasks] = useState<ProductionTask[]>([]);
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [taskOrder, setTaskOrder] = useState('');
@@ -132,18 +72,15 @@ export default function Home() {
   const [taskEmployee, setTaskEmployee] = useState('');
   const [taskQuantity, setTaskQuantity] = useState('');
   const [taskNotes, setTaskNotes] = useState('');
-  const [taskProgress, setTaskProgress] =
-    useState<Record<string, string>>({});
+  const [taskProgress, setTaskProgress] = useState<Record<string, string>>({});
 
-  const isManager =
-    profile?.role === 'owner' || profile?.role === 'manager';
+  const isManager = profile?.role === 'owner' || profile?.role === 'manager';
 
   const totalQuantity = sizes.reduce(
     (sum, item) => sum + Math.max(0, Number(item.quantity) || 0), 0
   );
 
-  const totalPrice =
-    totalQuantity * Math.max(0, Number(unitPrice) || 0);
+  const totalPrice = totalQuantity * Math.max(0, Number(unitPrice) || 0);
 
   useEffect(() => {
     try {
@@ -194,7 +131,8 @@ export default function Home() {
     setStatus('Signing in…');
 
     const { error } = await supabase.auth.signInWithPassword({
-      email, password
+      email,
+      password
     });
 
     if (error) setStatus(error.message);
@@ -321,6 +259,7 @@ export default function Home() {
       setDueDate('');
       setNotes('');
       setUnitPrice('0');
+
       setSizes([
         { size: 'S', quantity: '0' },
         { size: 'M', quantity: '0' },
@@ -359,7 +298,6 @@ export default function Home() {
     }
   }
 
-  // Load production tasks and employee list
   async function loadProduction() {
     if (!supabase || !profile) return;
 
@@ -407,7 +345,6 @@ export default function Home() {
     await loadProduction();
   }
 
-  // Create a production task
   async function createTask(e: React.FormEvent) {
     e.preventDefault();
 
@@ -464,9 +401,14 @@ export default function Home() {
     setBusy(false);
   }
 
-  // Update completed quantity and task status
+  // Save production progress. A blocked task must be resumed first.
   async function saveTaskProgress(task: ProductionTask) {
     if (!supabase || !isManager) return;
+
+    if (task.status === 'blocked') {
+      setStatus('Resume this task before changing its progress.');
+      return;
+    }
 
     const completed = Number(taskProgress[task.id]);
 
@@ -495,9 +437,7 @@ export default function Home() {
     const updates = {
       completed_quantity: completed,
       status: newStatus,
-      started_at: completed > 0
-        ? task.started_at || now
-        : null,
+      started_at: completed > 0 ? task.started_at || now : null,
       completed_at: newStatus === 'done' ? now : null
     };
 
@@ -510,6 +450,46 @@ export default function Home() {
       setStatus('Task update failed: ' + error.message);
     } else {
       setStatus('Production progress updated.');
+      await loadProduction();
+    }
+  }
+
+  // NEW FEATURE: Block or resume an unfinished production task.
+  async function toggleTaskBlocked(task: ProductionTask) {
+    if (!supabase || !isManager) return;
+
+    if (task.status === 'done') {
+      setStatus('Completed tasks cannot be blocked.');
+      return;
+    }
+
+    const newStatus: TaskStatus =
+      task.status === 'blocked'
+        ? task.completed_quantity >= task.planned_quantity
+          ? 'done'
+          : task.completed_quantity > 0
+            ? 'in_progress'
+            : 'queued'
+        : 'blocked';
+
+    const { error } = await supabase
+      .from('production_tasks')
+      .update({
+        status: newStatus,
+        completed_at: newStatus === 'done'
+          ? new Date().toISOString()
+          : null
+      })
+      .eq('id', task.id);
+
+    if (error) {
+      setStatus('Task status update failed: ' + error.message);
+    } else {
+      setStatus(
+        newStatus === 'blocked'
+          ? 'Task marked as blocked.'
+          : 'Task resumed.'
+      );
       await loadProduction();
     }
   }
@@ -546,7 +526,6 @@ export default function Home() {
       </header>
 
       <section className="max-w-6xl mx-auto px-5 py-8 md:px-10">
-
         {!profile ? (
           <div className="max-w-md mx-auto bg-white border border-stone-200 rounded-2xl p-6 shadow-sm">
             <div className="flex items-center gap-2 mb-2">
@@ -671,9 +650,7 @@ export default function Home() {
                       >
                         <div className="flex flex-wrap justify-between gap-3">
                           <div>
-                            <p className="font-semibold">
-                              {order.order_number}
-                            </p>
+                            <p className="font-semibold">{order.order_number}</p>
                             <p className="text-sm text-stone-600">
                               {order.product_name || 'Garment order'}
                             </p>
@@ -733,7 +710,6 @@ export default function Home() {
                 >
                   <div>
                     <h3 className="font-semibold mb-3">Customer details</h3>
-
                     <label className="block text-sm">
                       Customer name *
                       <input
@@ -758,7 +734,6 @@ export default function Home() {
 
                   <div className="border-t border-stone-200 pt-5">
                     <h3 className="font-semibold mb-3">Product details</h3>
-
                     <label className="block text-sm">
                       Product name *
                       <input
@@ -820,7 +795,6 @@ export default function Home() {
 
                   <div className="border-t border-stone-200 pt-5">
                     <h3 className="font-semibold mb-3">Size breakdown</h3>
-
                     <div className="space-y-2">
                       {sizes.map((item, index) => (
                         <div key={index} className="grid grid-cols-2 gap-3">
@@ -828,24 +802,19 @@ export default function Home() {
                             value={item.size}
                             onChange={e =>
                               setSizes(old => old.map((s, i) =>
-                                i === index
-                                  ? { ...s, size: e.target.value }
-                                  : s
+                                i === index ? { ...s, size: e.target.value } : s
                               ))
                             }
                             className={inputClass}
                             placeholder="Size"
                           />
-
                           <input
                             type="number"
                             min="0"
                             value={item.quantity}
                             onChange={e =>
                               setSizes(old => old.map((s, i) =>
-                                i === index
-                                  ? { ...s, quantity: e.target.value }
-                                  : s
+                                i === index ? { ...s, quantity: e.target.value } : s
                               ))
                             }
                             className={inputClass}
@@ -857,12 +826,7 @@ export default function Home() {
 
                     <button
                       type="button"
-                      onClick={() =>
-                        setSizes(old => [
-                          ...old,
-                          { size: '', quantity: '0' }
-                        ])
-                      }
+                      onClick={() => setSizes(old => [...old, { size: '', quantity: '0' }])}
                       className="text-sm text-amber-800 mt-3"
                     >
                       + Add another size
@@ -875,7 +839,6 @@ export default function Home() {
 
                   <div className="border-t border-stone-200 pt-5">
                     <h3 className="font-semibold mb-3">Pricing</h3>
-
                     <label className="block text-sm">
                       Unit price (LKR per piece)
                       <input
@@ -947,10 +910,7 @@ export default function Home() {
                   </div>
                 </div>
 
-                <h2 className="text-2xl font-semibold mb-2">
-                  Production floor
-                </h2>
-
+                <h2 className="text-2xl font-semibold mb-2">Production floor</h2>
                 <p className="text-sm text-stone-500 mb-5">
                   Production stages, assigned work and completed quantities.
                 </p>
@@ -960,14 +920,12 @@ export default function Home() {
                     <p className="text-xs text-stone-500">Total tasks</p>
                     <p className="text-2xl font-semibold">{tasks.length}</p>
                   </div>
-
                   <div className="bg-white border border-stone-200 rounded-xl p-3">
                     <p className="text-xs text-stone-500">In progress</p>
                     <p className="text-2xl font-semibold">
                       {tasks.filter(t => t.status === 'in_progress').length}
                     </p>
                   </div>
-
                   <div className="bg-white border border-stone-200 rounded-xl p-3">
                     <p className="text-xs text-stone-500">Completed</p>
                     <p className="text-2xl font-semibold">
@@ -1030,34 +988,63 @@ export default function Home() {
                             </div>
                           </div>
 
+                          {/* BLOCK / RESUME CONTROLS */}
                           {isManager && (
                             <div className="border-t border-stone-200 mt-4 pt-3">
-                              <label className="block text-xs text-stone-500">
-                                Update completed quantity
-                                <input
-                                  type="number"
-                                  min="0"
-                                  max={task.planned_quantity}
-                                  value={
-                                    taskProgress[task.id] ??
-                                    String(task.completed_quantity)
+                              {task.status !== 'done' && (
+                                <button
+                                  type="button"
+                                  onClick={() => toggleTaskBlocked(task)}
+                                  className={
+                                    task.status === 'blocked'
+                                      ? 'rounded-lg bg-emerald-700 text-white px-4 py-2 text-sm font-medium'
+                                      : 'rounded-lg bg-red-700 text-white px-4 py-2 text-sm font-medium'
                                   }
-                                  onChange={e =>
-                                    setTaskProgress(old => ({
-                                      ...old,
-                                      [task.id]: e.target.value
-                                    }))
-                                  }
-                                  className={inputClass}
-                                />
-                              </label>
+                                >
+                                  {task.status === 'blocked'
+                                    ? 'Resume task'
+                                    : 'Mark as blocked'}
+                                </button>
+                              )}
 
-                              <button
-                                onClick={() => saveTaskProgress(task)}
-                                className="mt-3 rounded-lg bg-stone-950 text-white px-4 py-2 text-sm"
-                              >
-                                Save progress
-                              </button>
+                              {task.status === 'blocked' ? (
+                                <p className="text-sm text-red-700 mt-3">
+                                  This task is blocked. Resume it before updating completed quantity.
+                                </p>
+                              ) : task.status !== 'done' ? (
+                                <>
+                                  <label className="block text-xs text-stone-500 mt-3">
+                                    Update completed quantity
+                                    <input
+                                      type="number"
+                                      min="0"
+                                      max={task.planned_quantity}
+                                      value={
+                                        taskProgress[task.id] ??
+                                        String(task.completed_quantity)
+                                      }
+                                      onChange={e =>
+                                        setTaskProgress(old => ({
+                                          ...old,
+                                          [task.id]: e.target.value
+                                        }))
+                                      }
+                                      className={inputClass}
+                                    />
+                                  </label>
+
+                                  <button
+                                    onClick={() => saveTaskProgress(task)}
+                                    className="mt-3 rounded-lg bg-stone-950 text-white px-4 py-2 text-sm"
+                                  >
+                                    Save progress
+                                  </button>
+                                </>
+                              ) : (
+                                <p className="text-sm text-green-700 mt-3">
+                                  This task is completed.
+                                </p>
+                              )}
                             </div>
                           )}
                         </div>
@@ -1098,12 +1085,8 @@ export default function Home() {
                         value={taskOrder}
                         onChange={e => {
                           setTaskOrder(e.target.value);
-                          const selected = orders.find(
-                            o => o.id === e.target.value
-                          );
-                          if (selected) {
-                            setTaskQuantity(String(selected.quantity));
-                          }
+                          const selected = orders.find(o => o.id === e.target.value);
+                          if (selected) setTaskQuantity(String(selected.quantity));
                         }}
                         className={inputClass}
                       >
@@ -1121,9 +1104,7 @@ export default function Home() {
                       <select
                         required
                         value={taskStage}
-                        onChange={e =>
-                          setTaskStage(e.target.value as ProductionStage)
-                        }
+                        onChange={e => setTaskStage(e.target.value as ProductionStage)}
                         className={inputClass}
                       >
                         {stages.map(stage => (
@@ -1148,6 +1129,7 @@ export default function Home() {
                           </option>
                         ))}
                       </select>
+
                       {employees.length === 0 && (
                         <p className="text-xs text-stone-500 mt-2">
                           No active production employees yet. You can create the task without an assignment.
