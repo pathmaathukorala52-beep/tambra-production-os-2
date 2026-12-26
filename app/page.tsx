@@ -21,7 +21,15 @@ export default function Home() {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) { setProfile(null); setStatus('Sign in with your TAMBRA team account.'); return; }
     const { data, error } = await supabase.from('profiles').select('full_name,role,organization_id').eq('id',user.id).single();
-    if (error || !data) { setProfile(null); setStatus('Your account exists, but no team profile is assigned. Ask the owner to complete setup.'); return; }
+    if (error || !data) {
+  setProfile(null);
+  setStatus(
+    error
+      ? `Profile lookup failed: ${error.message} (Code: ${error.code})`
+      : 'Profile record not found.'
+  );
+  return;
+    }
     setProfile(data as Profile); setStatus('Connected to the shared workspace.');
   }
   useEffect(()=>{ loadProfile().catch(()=>setStatus('Could not connect. Check Supabase configuration.')); },[]);
