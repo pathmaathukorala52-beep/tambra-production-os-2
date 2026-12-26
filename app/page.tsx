@@ -205,6 +205,16 @@ export default function Home() {
   const [payments, setPayments] = useState<Payment[]>([]);
   const [expenses, setExpenses] = useState<Expense[]>([]);
 
+  // FINANCE REPORT FILTERS
+  const todayDate = new Date().toLocaleDateString('en-CA');
+  const currentMonth = todayDate.slice(0, 7);
+
+  const [financeMonth, setFinanceMonth] = useState(currentMonth);
+  const [financeStartDate, setFinanceStartDate] = useState(
+    currentMonth + '-01'
+  );
+  const [financeEndDate, setFinanceEndDate] = useState(todayDate);
+
   // EXPENSE FORM
   const [expenseCategory, setExpenseCategory] = useState('Materials');
   const [expenseDescription, setExpenseDescription] = useState('');
@@ -924,6 +934,141 @@ export default function Home() {
 
   const estimatedCashSurplus = totalReceived - totalExpenses;
 
+  // MONTHLY FINANCE SUMMARY
+  const monthlyPayments = payments
+    .filter(payment => payment.received_at?.slice(0, 7) === financeMonth)
+    .reduce((sum, payment) => sum + Number(payment.amount_lkr || 0), 0);
+
+  const monthlyExpenses = expenses
+    .filter(expense => expense.expense_date?.slice(0, 7) === financeMonth)
+    .reduce((sum, expense) => sum + Number(expense.amount_lkr || 0), 0);
+
+  const monthlyCashMovement = monthlyPayments - monthlyExpenses;
+
+  // DATE RANGE REPORTS
+  const validFinanceDateRange =
+    Boolean(financeStartDate) &&
+    Boolean(financeEndDate) &&
+    financeStartDate <= financeEndDate;
+
+  const filteredPayments = validFinanceDateRange
+    ? payments.filter(payment => {
+        const date = payment.received_at?.slice(0, 10);
+        return Boolean(date) &&
+          date >= financeStartDate &&
+          date <= financeEndDate;
+      })
+    : [];
+
+  const filteredExpenses = validFinanceDateRange
+    ? expenses.filter(expense =>
+        expense.expense_date >= financeStartDate &&
+        expense.expense_date <= financeEndDate
+      )
+    : [];
+
+  const filteredPaymentTotal = filteredPayments.reduce(
+    (sum, payment) => sum + Number(payment.amount_lkr || 0),
+    0
+  );
+
+  const filteredExpenseTotal = filteredExpenses.reduce(
+    (sum, expense) => sum + Number(expense.amount_lkr || 0),
+    0
+  );
+
+  // EXPENSE CATEGORY BREAKDOWN
+  const expenseCategoryTotals = expenseCategories
+    .map(category => ({
+      category,
+      total: filteredExpenses
+        .filter(expense => expense.category === category)
+        .reduce(
+          (sum, expense) => sum + Number(expense.amount_lkr || 0),
+          0
+        )
+    }))
+    .filter(item => item.total > 0)
+    .sort((a, b) => b.total - a.total);
+
+  // CSV HELPERS
+  function csvCell(value: string | number | null | undefined) {
+    const text = String(value ?? '');
+    return '"' + text.replace(/"/g, '""') + '"';
+  }
+
+  function downloadCsv(
+    filename: string,
+    headers: string[],
+    rows: (string | number | null | undefined)[][]
+  ) {
+    const csv = [
+      headers.map(csvCell).join(','),
+      ...rows.map(row => row.map(csvCell).join(','))
+    ].join('\r\n');
+
+    const blob = new Blob(
+      ['\uFEFF' + csv],
+      { type: 'text/csv;charset=utf-8;' }
+    );
+
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+
+    URL.revokeObjectURL(url);
+  }
+
+  // DOWNLOAD PAYMENT REPORT
+  function downloadPaymentReport() {
+    if (!validFinanceDateRange || filteredPayments.length === 0) return;
+
+    const rows = filteredPayments.map(payment => {
+      const order = financeOrders.find(
+        item => item.id === payment.order_id
+      );
+
+      return [
+        payment.received_at?.slice(0, 10) || '',
+        order?.order_number || 'Order unavailable',
+        getCustomerName(payment.customer_id),
+        payment.method,
+        Number(payment.amount_lkr || 0).toFixed(2),
+        payment.reference || ''
+      ];
+    });
+
+    downloadCsv(
+      `tambra-payments-${financeStartDate}-to-${financeEndDate}.csv`,
+      ['Date', 'Order Number', 'Customer', 'Method', 'Amount LKR', 'Reference'],
+      rows
+    );
+  }
+
+  // DOWNLOAD EXPENSE REPORT
+  function downloadExpenseReport() {
+    if (!validFinanceDateRange || filteredExpenses.length === 0) return;
+
+    const rows = filteredExpenses.map(expense => [
+      expense.expense_date,
+      expense.category,
+      expense.description,
+      Number(expense.amount_lkr || 0).toFixed(2),
+      expense.reference || ''
+    ]);
+
+    downloadCsv(
+      `tambra-expenses-${financeStartDate}-to-${financeEndDate}.csv`,
+      ['Date', 'Category', 'Description', 'Amount LKR', 'Reference'],
+      rows
+    );
+  }
+
   // RECORD CUSTOMER PAYMENT
   async function recordPayment(e: React.FormEvent) {
     e.preventDefault();
@@ -1274,7 +1419,203 @@ export default function Home() {
                           {money(estimatedCashSurplus)}
                         </p>
                       </div>
+                    </div>
 
+                    {/* MONTHLY FINANCE REPORT */}
+                    <div className="bg-white border border-stone-200 rounded-2xl p-5 md:p-6 mb-6">
+                      <h3 className="font-semibold text-lg">
+                        Monthly financial summary
+                      </h3>
+
+                      <p className="text-sm text-stone-500 mt-1 mb-4">
+                        Monthly customer payments, expenses and estimated cash movement.
+                      </p>
+
+                      <label className="block text-sm">
+                        Select month
+                        <input
+                          type="month"
+                          value={financeMonth}
+                          onChange={e => setFinanceMonth(e.target.value)}
+                          className={inputClass}
+                        />
+                      </label>
+
+                      <div className="grid sm:grid-cols-3 gap-3 mt-4">
+                        <div className="rounded-xl bg-green-50 p-4">
+                          <p className="text-sm text-green-800">
+                            Monthly payments
+                          </p>
+                          <p className="text-lg font-semibold text-green-900 mt-2">
+                            {money(monthlyPayments)}
+                          </p>
+                        </div>
+
+                        <div className="rounded-xl bg-red-50 p-4">
+                          <p className="text-sm text-red-800">
+                            Monthly expenses
+                          </p>
+                          <p className="text-lg font-semibold text-red-900 mt-2">
+                            {money(monthlyExpenses)}
+                          </p>
+                        </div>
+
+                        <div className="rounded-xl bg-amber-50 p-4">
+                          <p className="text-sm text-amber-900">
+                            Estimated cash surplus / deficit
+                          </p>
+                          <p className={
+                            'text-lg font-semibold mt-2 ' +
+                            (monthlyCashMovement >= 0
+                              ? 'text-green-800'
+                              : 'text-red-800')
+                          }>
+                            {money(monthlyCashMovement)}
+                          </p>
+                        </div>
+                      </div>
+
+                      <p className="text-xs text-stone-500 mt-3">
+                        This is cash received minus recorded expenses, not accounting profit.
+                      </p>
+                    </div>
+
+                    {/* DATE RANGE REPORTS */}
+                    <div className="bg-white border border-stone-200 rounded-2xl p-5 md:p-6 mb-6">
+                      <h3 className="font-semibold text-lg">
+                        Financial reports
+                      </h3>
+
+                      <p className="text-sm text-stone-500 mt-1 mb-4">
+                        Choose a date range to review and download payment and expense records.
+                      </p>
+
+                      <div className="grid sm:grid-cols-2 gap-4">
+                        <label className="block text-sm">
+                          Start date
+                          <input
+                            type="date"
+                            value={financeStartDate}
+                            onChange={e => setFinanceStartDate(e.target.value)}
+                            className={inputClass}
+                          />
+                        </label>
+
+                        <label className="block text-sm">
+                          End date
+                          <input
+                            type="date"
+                            value={financeEndDate}
+                            onChange={e => setFinanceEndDate(e.target.value)}
+                            className={inputClass}
+                          />
+                        </label>
+                      </div>
+
+                      {!validFinanceDateRange ? (
+                        <p className="text-sm text-red-700 mt-4">
+                          Please select a valid date range. The start date must not be after the end date.
+                        </p>
+                      ) : (
+                        <>
+                          <div className="grid sm:grid-cols-2 gap-3 mt-4">
+                            <div className="rounded-xl bg-green-50 p-4">
+                              <p className="text-sm text-green-800">
+                                Payments in selected period
+                              </p>
+                              <p className="text-lg font-semibold text-green-900 mt-1">
+                                {money(filteredPaymentTotal)}
+                              </p>
+                              <p className="text-xs text-green-800 mt-1">
+                                {filteredPayments.length} payment records
+                              </p>
+                            </div>
+
+                            <div className="rounded-xl bg-red-50 p-4">
+                              <p className="text-sm text-red-800">
+                                Expenses in selected period
+                              </p>
+                              <p className="text-lg font-semibold text-red-900 mt-1">
+                                {money(filteredExpenseTotal)}
+                              </p>
+                              <p className="text-xs text-red-800 mt-1">
+                                {filteredExpenses.length} expense records
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="flex flex-wrap gap-3 mt-4">
+                            <button
+                              type="button"
+                              onClick={downloadPaymentReport}
+                              disabled={filteredPayments.length === 0}
+                              className="rounded-lg bg-stone-950 text-white px-4 py-3 text-sm disabled:opacity-40"
+                            >
+                              Download payment CSV
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={downloadExpenseReport}
+                              disabled={filteredExpenses.length === 0}
+                              className="rounded-lg bg-stone-950 text-white px-4 py-3 text-sm disabled:opacity-40"
+                            >
+                              Download expense CSV
+                            </button>
+                          </div>
+                        </>
+                      )}
+                    </div>
+
+                    {/* EXPENSE CATEGORY BREAKDOWN */}
+                    <div className="bg-white border border-stone-200 rounded-2xl p-5 md:p-6 mb-6">
+                      <h3 className="font-semibold text-lg">
+                        Expense category breakdown
+                      </h3>
+
+                      <p className="text-sm text-stone-500 mt-1 mb-4">
+                        Category totals for the selected report date range.
+                      </p>
+
+                      {!validFinanceDateRange ? (
+                        <p className="text-sm text-red-700">
+                          Select a valid date range to view this breakdown.
+                        </p>
+                      ) : expenseCategoryTotals.length === 0 ? (
+                        <p className="text-sm text-stone-500">
+                          No expenses found in this date range.
+                        </p>
+                      ) : (
+                        <div className="space-y-4">
+                          {expenseCategoryTotals.map(item => {
+                            const percentage = filteredExpenseTotal > 0
+                              ? (item.total / filteredExpenseTotal) * 100
+                              : 0;
+
+                            return (
+                              <div key={item.category}>
+                                <div className="flex justify-between gap-3 text-sm mb-1">
+                                  <span className="font-medium">
+                                    {item.category}
+                                  </span>
+                                  <span>{money(item.total)}</span>
+                                </div>
+
+                                <div className="w-full h-2 rounded-full bg-stone-100 overflow-hidden">
+                                  <div
+                                    className="h-full rounded-full bg-amber-700"
+                                    style={{ width: `${percentage}%` }}
+                                  />
+                                </div>
+
+                                <p className="text-xs text-stone-500 mt-1">
+                                  {percentage.toFixed(1)}% of selected-period expenses
+                                </p>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
                     </div>
 
                     {/* RECORD PAYMENT */}
@@ -1311,7 +1652,9 @@ export default function Home() {
 
                         {paymentOrder && (
                           <div className="md:col-span-2 rounded-lg bg-amber-50 p-3 text-sm">
-                            <p className="text-stone-600">Outstanding balance</p>
+                            <p className="text-stone-600">
+                              Outstanding balance
+                            </p>
                             <p className="font-semibold text-amber-900 text-lg">
                               {money(
                                 getBalance(
@@ -1395,7 +1738,6 @@ export default function Home() {
                       </h3>
 
                       <div className="grid md:grid-cols-2 gap-4">
-
                         <label className="block text-sm">
                           Expense category *
                           <select
@@ -1457,7 +1799,6 @@ export default function Home() {
                             placeholder="Optional reference"
                           />
                         </label>
-
                       </div>
 
                       <button
@@ -1524,16 +1865,24 @@ export default function Home() {
 
                                 <div className="grid grid-cols-3 gap-2 mt-4 text-sm">
                                   <div>
-                                    <p className="text-xs text-stone-500">Order total</p>
+                                    <p className="text-xs text-stone-500">
+                                      Order total
+                                    </p>
                                     <p className="font-medium">{money(total)}</p>
                                   </div>
                                   <div>
                                     <p className="text-xs text-stone-500">Paid</p>
-                                    <p className="font-medium text-green-700">{money(paid)}</p>
+                                    <p className="font-medium text-green-700">
+                                      {money(paid)}
+                                    </p>
                                   </div>
                                   <div>
-                                    <p className="text-xs text-stone-500">Balance</p>
-                                    <p className="font-semibold text-red-700">{money(balance)}</p>
+                                    <p className="text-xs text-stone-500">
+                                      Balance
+                                    </p>
+                                    <p className="font-semibold text-red-700">
+                                      {money(balance)}
+                                    </p>
                                   </div>
                                 </div>
                               </div>
@@ -1552,7 +1901,9 @@ export default function Home() {
                       {payments.length === 0 ? (
                         <div className="bg-white border border-stone-200 rounded-xl p-8 text-center">
                           <Wallet className="mx-auto text-stone-400" size={30} />
-                          <p className="font-semibold mt-3">No payments recorded</p>
+                          <p className="font-semibold mt-3">
+                            No payments recorded
+                          </p>
                           <p className="text-sm text-stone-500 mt-1">
                             Payments will appear here after you record them.
                           </p>
@@ -1607,7 +1958,9 @@ export default function Home() {
                       {expenses.length === 0 ? (
                         <div className="bg-white border border-stone-200 rounded-xl p-8 text-center">
                           <Banknote className="mx-auto text-stone-400" size={30} />
-                          <p className="font-semibold mt-3">No expenses recorded</p>
+                          <p className="font-semibold mt-3">
+                            No expenses recorded
+                          </p>
                           <p className="text-sm text-stone-500 mt-1">
                             Expenses will appear here after you record them.
                           </p>
