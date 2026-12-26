@@ -482,7 +482,7 @@ export default function Home() {
       return;
     }
 
-    let newStatus: TaskStatus = 'pending';
+    let newStatus: TaskStatus = 'queued';
 
     if (completed === task.planned_quantity) {
       newStatus = 'completed';
