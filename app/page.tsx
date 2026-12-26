@@ -6,7 +6,8 @@ import { createClient } from '../lib/supabase';
 import {
   Factory, ShieldCheck, Package, Users, Wallet,
   ClipboardList, LogOut, RefreshCw, Plus, ArrowLeft,
-  Search, Edit, UserCheck, UserX, Phone
+  Search, Edit, UserCheck, UserX, Phone, Banknote,
+  TrendingUp, AlertCircle
 } from 'lucide-react';
 
 type Role = 'owner' | 'manager' | 'production' | 'inventory' | 'finance';
@@ -38,6 +39,8 @@ type Order = {
   product_name: string | null;
   quantity: number;
   total_lkr: number | null;
+  unit_price_lkr?: number | null;
+  customer_id?: string;
   status: OrderStatus;
   fabric_colour: string | null;
   created_at: string;
@@ -61,6 +64,23 @@ type ProductionTask = {
   completed_at: string | null;
   notes: string | null;
   created_at: string;
+};
+
+type Customer = {
+  id: string;
+  name: string;
+  phone: string | null;
+};
+
+type Payment = {
+  id: string;
+  order_id: string | null;
+  customer_id: string | null;
+  amount_lkr: number;
+  method: string;
+  reference: string | null;
+  received_at: string;
+  recorded_by: string;
 };
 
 const statuses: OrderStatus[] = [
@@ -88,6 +108,19 @@ const inputClass =
 const labelStage = (value: string) =>
   value.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
 
+const money = (amount: number) =>
+  'LKR ' + amount.toLocaleString('en-LK', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
+  });
+
+const orderValue = (order: Order) => {
+  const savedTotal = Number(order.total_lkr || 0);
+  return savedTotal > 0
+    ? savedTotal
+    : Number(order.quantity || 0) * Number(order.unit_price_lkr || 0);
+};
+
 export default function Home() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -99,7 +132,7 @@ export default function Home() {
 
   const [page, setPage] = useState<
     'dashboard' | 'orders' | 'new-order' |
-    'production' | 'new-task' | 'team'
+    'production' | 'new-task' | 'team' | 'finance'
   >('dashboard');
 
   const [orders, setOrders] = useState<Order[]>([]);
@@ -144,8 +177,25 @@ export default function Home() {
     useState<string | null>(null);
   const [employeeSearch, setEmployeeSearch] = useState('');
 
+  // FINANCE
+  const [financeOrders, setFinanceOrders] = useState<Order[]>([]);
+  const [customers, setCustomers] = useState<Customer[]>([]);
+  const [payments, setPayments] = useState<Payment[]>([]);
+  const [paymentOrder, setPaymentOrder] = useState('');
+  const [paymentAmount, setPaymentAmount] = useState('');
+  const [paymentMethod, setPaymentMethod] = useState('Bank transfer');
+  const [paymentReference, setPaymentReference] = useState('');
+  const [paymentDate, setPaymentDate] = useState(
+    new Date().toLocaleDateString('en-CA')
+  );
+
   const isManager =
     profile?.role === 'owner' || profile?.role === 'manager';
+
+  const canUseFinance =
+    profile?.role === 'owner' ||
+    profile?.role === 'manager' ||
+    profile?.role === 'finance';
 
   const totalQuantity = sizes.reduce(
     (sum, item) =>
@@ -229,6 +279,9 @@ export default function Home() {
     setTasks([]);
     setEmployees([]);
     setOrders([]);
+    setPayments([]);
+    setFinanceOrders([]);
+    setCustomers([]);
     setPage('dashboard');
     setStatus('You have signed out.');
   }
@@ -311,6 +364,7 @@ export default function Home() {
             gsm: gsm ? Number(gsm) : null,
             quantity: totalQuantity,
             unit_price_lkr: Number(unitPrice) || 0,
+            total_lkr: totalPrice,
             notes: notes || null,
             created_by: user.id
           })
@@ -439,9 +493,7 @@ export default function Home() {
     }
 
     setBusy(true);
-    setStatus(
-      editingEmployee ? 'Updating employee…' : 'Adding employee…'
-    );
+    setStatus(editingEmployee ? 'Updating employee…' : 'Adding employee…');
 
     const employeeData = {
       full_name: employeeName.trim(),
@@ -474,12 +526,7 @@ export default function Home() {
     if (error) {
       setStatus('EMPLOYEE ERROR: ' + error.message);
     } else {
-      setStatus(
-        editingEmployee
-          ? 'Employee updated successfully.'
-          : 'Employee added successfully.'
-      );
-
+      setStatus(editingEmployee ? 'Employee updated successfully.' : 'Employee added successfully.');
       resetEmployeeForm();
       await loadEmployees();
     }
@@ -508,11 +555,7 @@ export default function Home() {
     if (error) {
       setStatus('Employee status update failed: ' + error.message);
     } else {
-      setStatus(
-        employee.active
-          ? 'Employee deactivated.'
-          : 'Employee activated.'
-      );
+      setStatus(employee.active ? 'Employee deactivated.' : 'Employee activated.');
       await loadEmployees();
     }
   }
@@ -530,9 +573,7 @@ export default function Home() {
         .order('created_at', { ascending: false });
 
     if (taskError) {
-      setStatus(
-        'Could not load production tasks: ' + taskError.message
-      );
+      setStatus('Could not load production tasks: ' + taskError.message);
       return;
     }
 
@@ -549,10 +590,7 @@ export default function Home() {
 
       if (employeeError) {
         setEmployees([]);
-        setStatus(
-          'Tasks loaded. Employee list unavailable: ' +
-          employeeError.message
-        );
+        setStatus('Tasks loaded. Employee list unavailable: ' + employeeError.message);
       } else {
         setEmployees((employeeData || []) as Employee[]);
         setStatus('Production tasks loaded.');
@@ -640,10 +678,7 @@ export default function Home() {
       completed < 0 ||
       completed > task.planned_quantity
     ) {
-      setStatus(
-        'Completed quantity must be between 0 and ' +
-        task.planned_quantity + '.'
-      );
+      setStatus('Completed quantity must be between 0 and ' + task.planned_quantity + '.');
       return;
     }
 
@@ -698,20 +733,14 @@ export default function Home() {
       .from('production_tasks')
       .update({
         status: newStatus,
-        completed_at: newStatus === 'done'
-          ? new Date().toISOString()
-          : null
+        completed_at: newStatus === 'done' ? new Date().toISOString() : null
       })
       .eq('id', task.id);
 
     if (error) {
       setStatus('Task status update failed: ' + error.message);
     } else {
-      setStatus(
-        newStatus === 'blocked'
-          ? 'Task marked as blocked.'
-          : 'Task resumed.'
-      );
+      setStatus(newStatus === 'blocked' ? 'Task marked as blocked.' : 'Task resumed.');
       await loadProduction();
     }
   }
@@ -722,21 +751,176 @@ export default function Home() {
 
   function getEmployeeName(id: string | null) {
     if (!id) return 'Unassigned';
-
     const employee = employees.find(person => person.id === id);
-
     return employee?.full_name || 'Assigned employee';
   }
 
   const filteredEmployees = employees.filter(employee =>
-    employee.full_name.toLowerCase().includes(
-      employeeSearch.toLowerCase()
-    ) ||
-    employee.job_position.toLowerCase().includes(
-      employeeSearch.toLowerCase()
-    ) ||
+    employee.full_name.toLowerCase().includes(employeeSearch.toLowerCase()) ||
+    employee.job_position.toLowerCase().includes(employeeSearch.toLowerCase()) ||
     (employee.phone || '').includes(employeeSearch)
   );
+
+  // FINANCE
+  async function loadFinance() {
+    if (!supabase || !profile || !canUseFinance) return;
+
+    setStatus('Loading Finance…');
+
+    const [
+      orderResult,
+      customerResult,
+      paymentResult
+    ] = await Promise.all([
+      supabase
+        .from('orders')
+        .select('id,order_number,product_name,quantity,total_lkr,unit_price_lkr,customer_id,created_at')
+        .eq('organization_id', profile.organization_id)
+        .order('created_at', { ascending: false }),
+
+      supabase
+        .from('customers')
+        .select('id,name,phone')
+        .eq('organization_id', profile.organization_id)
+        .order('name'),
+
+      supabase
+        .from('payments')
+        .select('*')
+        .eq('organization_id', profile.organization_id)
+        .order('received_at', { ascending: false })
+    ]);
+
+    if (orderResult.error) {
+      setStatus('Could not load Finance orders: ' + orderResult.error.message);
+      return;
+    }
+
+    if (customerResult.error) {
+      setStatus('Could not load customers: ' + customerResult.error.message);
+      return;
+    }
+
+    if (paymentResult.error) {
+      setStatus('Could not load payments: ' + paymentResult.error.message);
+      return;
+    }
+
+    setFinanceOrders((orderResult.data || []) as Order[]);
+    setCustomers((customerResult.data || []) as Customer[]);
+    setPayments((paymentResult.data || []) as Payment[]);
+    setStatus('Finance data loaded.');
+  }
+
+  async function openFinance() {
+    if (!canUseFinance) {
+      setStatus('You do not have permission to access Finance.');
+      return;
+    }
+
+    setPage('finance');
+    await loadFinance();
+  }
+
+  function getCustomerName(id: string | null) {
+    if (!id) return 'Customer not available';
+    return customers.find(c => c.id === id)?.name || 'Customer';
+  }
+
+  function getPaidAmount(orderId: string) {
+    return payments
+      .filter(p => p.order_id === orderId)
+      .reduce((sum, p) => sum + Number(p.amount_lkr || 0), 0);
+  }
+
+  function getBalance(order: Order) {
+    return Math.max(0, orderValue(order) - getPaidAmount(order.id));
+  }
+
+  const totalOrderValue = financeOrders.reduce(
+    (sum, order) => sum + orderValue(order), 0
+  );
+
+  const totalReceived = payments.reduce(
+    (sum, payment) => sum + Number(payment.amount_lkr || 0), 0
+  );
+
+  const totalOutstanding = financeOrders.reduce(
+    (sum, order) => sum + getBalance(order), 0
+  );
+
+  async function recordPayment(e: React.FormEvent) {
+    e.preventDefault();
+
+    if (!supabase || !profile || !canUseFinance) return;
+
+    const selectedOrder = financeOrders.find(o => o.id === paymentOrder);
+    const amount = Number(paymentAmount);
+
+    if (!selectedOrder) {
+      setStatus('Please select an order.');
+      return;
+    }
+
+    if (!Number.isFinite(amount) || amount <= 0) {
+      setStatus('Enter a valid payment amount.');
+      return;
+    }
+
+    const balance = getBalance(selectedOrder);
+
+    if (amount > balance) {
+      setStatus('Payment cannot exceed the outstanding balance of ' + money(balance));
+      return;
+    }
+
+    if (!paymentDate) {
+      setStatus('Please select the payment date.');
+      return;
+    }
+
+    setBusy(true);
+    setStatus('Saving customer payment…');
+
+    try {
+      const {
+        data: { user }
+      } = await supabase.auth.getUser();
+
+      if (!user) throw new Error('Please sign in again.');
+
+      const { error } = await supabase
+        .from('payments')
+        .insert({
+          organization_id: profile.organization_id,
+          order_id: selectedOrder.id,
+          customer_id: selectedOrder.customer_id || null,
+          amount_lkr: amount,
+          method: paymentMethod,
+          reference: paymentReference.trim() || null,
+          received_at: new Date(paymentDate + 'T12:00:00').toISOString(),
+          recorded_by: user.id
+        });
+
+      if (error) throw error;
+
+      setPaymentAmount('');
+      setPaymentReference('');
+      setPaymentOrder('');
+      setStatus('Payment recorded successfully.');
+
+      await loadFinance();
+    } catch (error: unknown) {
+      const message =
+        error && typeof error === 'object' && 'message' in error
+          ? String(error.message)
+          : String(error);
+
+      setStatus('PAYMENT ERROR: ' + message);
+    }
+
+    setBusy(false);
+  }
 
   return (
     <main className="min-h-screen bg-stone-50">
@@ -808,7 +992,6 @@ export default function Home() {
           </div>
         ) : (
           <>
-
             {/* WORKSPACE HEADING */}
             <div className="flex flex-wrap items-end justify-between gap-4 mb-7">
               <div>
@@ -838,6 +1021,7 @@ export default function Home() {
                       if (t.name === 'Orders') setPage('orders');
                       if (t.name === 'Production floor') openProduction();
                       if (t.name === 'Team') openTeam();
+                      if (t.name === 'Finance') openFinance();
                     }}
                     className="text-left bg-white border border-stone-200 rounded-2xl p-5 hover:border-amber-700"
                   >
@@ -851,10 +1035,309 @@ export default function Home() {
                           ? 'Open production management →'
                           : t.name === 'Team'
                             ? 'Open team management →'
-                            : 'Coming in a future phase'}
+                            : t.name === 'Finance'
+                              ? 'Open Finance →'
+                              : 'Coming in a future phase'}
                     </p>
                   </button>
                 ))}
+              </div>
+            )}
+
+            {/* FINANCE */}
+            {page === 'finance' && (
+              <div>
+                <div className="flex flex-wrap justify-between items-center gap-3 mb-5">
+                  <button
+                    onClick={() => setPage('dashboard')}
+                    className="flex items-center gap-2 text-sm text-stone-600"
+                  >
+                    <ArrowLeft size={17} /> Dashboard
+                  </button>
+
+                  <button
+                    onClick={loadFinance}
+                    className="flex items-center gap-2 border border-stone-300 bg-white rounded-lg px-3 py-2 text-sm"
+                  >
+                    <RefreshCw size={15} /> Refresh
+                  </button>
+                </div>
+
+                <h2 className="text-2xl font-semibold">Finance</h2>
+                <p className="text-sm text-stone-500 mt-1 mb-5">
+                  Customer payments and outstanding order balances.
+                </p>
+
+                {!canUseFinance ? (
+                  <div className="bg-white border rounded-xl p-6">
+                    You do not have permission to access Finance.
+                  </div>
+                ) : (
+                  <>
+                    {/* FINANCE SUMMARY */}
+                    <div className="grid sm:grid-cols-3 gap-3 mb-6">
+                      <div className="bg-white border border-stone-200 rounded-xl p-4">
+                        <div className="flex items-center gap-2 text-stone-500 text-sm">
+                          <Banknote size={17} /> Order value
+                        </div>
+                        <p className="text-xl font-semibold mt-2">
+                          {money(totalOrderValue)}
+                        </p>
+                      </div>
+
+                      <div className="bg-white border border-stone-200 rounded-xl p-4">
+                        <div className="flex items-center gap-2 text-green-700 text-sm">
+                          <TrendingUp size={17} /> Payments received
+                        </div>
+                        <p className="text-xl font-semibold text-green-800 mt-2">
+                          {money(totalReceived)}
+                        </p>
+                      </div>
+
+                      <div className="bg-white border border-stone-200 rounded-xl p-4">
+                        <div className="flex items-center gap-2 text-red-700 text-sm">
+                          <AlertCircle size={17} /> Outstanding
+                        </div>
+                        <p className="text-xl font-semibold text-red-800 mt-2">
+                          {money(totalOutstanding)}
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* RECORD PAYMENT */}
+                    <form
+                      onSubmit={recordPayment}
+                      className="bg-white border border-stone-200 rounded-2xl p-5 md:p-6 mb-6"
+                    >
+                      <h3 className="font-semibold text-lg mb-4">
+                        Record customer payment
+                      </h3>
+
+                      <div className="grid md:grid-cols-2 gap-4">
+                        <label className="block text-sm md:col-span-2">
+                          Select customer order *
+                          <select
+                            required
+                            value={paymentOrder}
+                            onChange={e => {
+                              setPaymentOrder(e.target.value);
+                              setPaymentAmount('');
+                            }}
+                            className={inputClass}
+                          >
+                            <option value="">Choose an outstanding order</option>
+                            {financeOrders
+                              .filter(order => getBalance(order) > 0)
+                              .map(order => (
+                                <option key={order.id} value={order.id}>
+                                  {order.order_number} — {getCustomerName(order.customer_id || null)} — Balance: {money(getBalance(order))}
+                                </option>
+                              ))}
+                          </select>
+                        </label>
+
+                        {paymentOrder && (
+                          <div className="md:col-span-2 rounded-lg bg-amber-50 p-3 text-sm">
+                            <p className="text-stone-600">Outstanding balance</p>
+                            <p className="font-semibold text-amber-900 text-lg">
+                              {money(getBalance(financeOrders.find(o => o.id === paymentOrder)!))}
+                            </p>
+                          </div>
+                        )}
+
+                        <label className="block text-sm">
+                          Payment amount (LKR) *
+                          <input
+                            required
+                            type="number"
+                            min="0.01"
+                            step="0.01"
+                            max={paymentOrder
+                              ? getBalance(financeOrders.find(o => o.id === paymentOrder)!)
+                              : undefined}
+                            value={paymentAmount}
+                            onChange={e => setPaymentAmount(e.target.value)}
+                            className={inputClass}
+                            placeholder="Enter amount"
+                          />
+                        </label>
+
+                        <label className="block text-sm">
+                          Payment method *
+                          <select
+                            value={paymentMethod}
+                            onChange={e => setPaymentMethod(e.target.value)}
+                            className={inputClass}
+                          >
+                            <option>Bank transfer</option>
+                            <option>Cash</option>
+                            <option>Card</option>
+                            <option>Cheque</option>
+                            <option>Other</option>
+                          </select>
+                        </label>
+
+                        <label className="block text-sm">
+                          Payment date *
+                          <input
+                            required
+                            type="date"
+                            value={paymentDate}
+                            onChange={e => setPaymentDate(e.target.value)}
+                            className={inputClass}
+                          />
+                        </label>
+
+                        <label className="block text-sm">
+                          Reference / receipt number
+                          <input
+                            value={paymentReference}
+                            onChange={e => setPaymentReference(e.target.value)}
+                            className={inputClass}
+                            placeholder="Optional reference"
+                          />
+                        </label>
+                      </div>
+
+                      <button
+                        type="submit"
+                        disabled={busy || !paymentOrder || financeOrders.length === 0}
+                        className="mt-5 rounded-lg bg-stone-950 text-white px-5 py-3 text-sm font-medium disabled:opacity-50"
+                      >
+                        {busy ? 'Saving payment…' : 'Save payment'}
+                      </button>
+                    </form>
+
+                    {/* ORDER BALANCES */}
+                    <div className="mb-6">
+                      <h3 className="font-semibold text-lg mb-3">
+                        Customer order balances
+                      </h3>
+
+                      {financeOrders.length === 0 ? (
+                        <div className="bg-white border rounded-xl p-6 text-center text-stone-500">
+                          No customer orders found.
+                        </div>
+                      ) : (
+                        <div className="space-y-3">
+                          {financeOrders.map(order => {
+                            const total = orderValue(order);
+                            const paid = getPaidAmount(order.id);
+                            const balance = getBalance(order);
+
+                            return (
+                              <div
+                                key={order.id}
+                                className="bg-white border border-stone-200 rounded-xl p-4"
+                              >
+                                <div className="flex flex-wrap justify-between gap-3">
+                                  <div>
+                                    <p className="font-semibold">
+                                      {order.order_number}
+                                    </p>
+                                    <p className="text-sm text-stone-600">
+                                      {getCustomerName(order.customer_id || null)}
+                                    </p>
+                                    <p className="text-xs text-stone-500 mt-1">
+                                      {order.product_name || 'Garment order'} · {order.quantity} pieces
+                                    </p>
+                                  </div>
+
+                                  <div className="text-right">
+                                    <span className={
+                                      'inline-block rounded-full px-3 py-1 text-xs ' +
+                                      (balance <= 0
+                                        ? 'bg-green-100 text-green-800'
+                                        : paid > 0
+                                          ? 'bg-amber-100 text-amber-800'
+                                          : 'bg-red-100 text-red-800')
+                                    }>
+                                      {balance <= 0
+                                        ? 'Paid'
+                                        : paid > 0
+                                          ? 'Part paid'
+                                          : 'Unpaid'}
+                                    </span>
+                                  </div>
+                                </div>
+
+                                <div className="grid grid-cols-3 gap-2 mt-4 text-sm">
+                                  <div>
+                                    <p className="text-xs text-stone-500">Order total</p>
+                                    <p className="font-medium">{money(total)}</p>
+                                  </div>
+                                  <div>
+                                    <p className="text-xs text-stone-500">Paid</p>
+                                    <p className="font-medium text-green-700">{money(paid)}</p>
+                                  </div>
+                                  <div>
+                                    <p className="text-xs text-stone-500">Balance</p>
+                                    <p className="font-semibold text-red-700">{money(balance)}</p>
+                                  </div>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* PAYMENT HISTORY */}
+                    <div>
+                      <h3 className="font-semibold text-lg mb-3">
+                        Payment history
+                      </h3>
+
+                      {payments.length === 0 ? (
+                        <div className="bg-white border border-stone-200 rounded-xl p-8 text-center">
+                          <Wallet className="mx-auto text-stone-400" size={30} />
+                          <p className="font-semibold mt-3">No payments recorded</p>
+                          <p className="text-sm text-stone-500 mt-1">
+                            Payments will appear here after you record them.
+                          </p>
+                        </div>
+                      ) : (
+                        <div className="space-y-3">
+                          {payments.map(payment => {
+                            const order = financeOrders.find(
+                              o => o.id === payment.order_id
+                            );
+
+                            return (
+                              <div
+                                key={payment.id}
+                                className="bg-white border border-stone-200 rounded-xl p-4"
+                              >
+                                <div className="flex flex-wrap justify-between gap-3">
+                                  <div>
+                                    <p className="font-semibold">
+                                      {order?.order_number || 'Order unavailable'}
+                                    </p>
+                                    <p className="text-sm text-stone-600">
+                                      {getCustomerName(payment.customer_id)}
+                                    </p>
+                                    <p className="text-xs text-stone-500 mt-1">
+                                      {payment.method} · {new Date(payment.received_at).toLocaleDateString('en-LK')}
+                                    </p>
+                                    {payment.reference && (
+                                      <p className="text-xs text-stone-500 mt-1">
+                                        Reference: {payment.reference}
+                                      </p>
+                                    )}
+                                  </div>
+
+                                  <p className="font-semibold text-green-700">
+                                    + {money(Number(payment.amount_lkr))}
+                                  </p>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  </>
+                )}
               </div>
             )}
 
@@ -880,9 +1363,7 @@ export default function Home() {
                   </button>
                 </div>
 
-                <h2 className="text-2xl font-semibold">
-                  Team Management
-                </h2>
+                <h2 className="text-2xl font-semibold">Team Management</h2>
                 <p className="text-sm text-stone-500 mt-1 mb-5">
                   Manage TAMBRA employees, job positions and contact details.
                 </p>
@@ -893,7 +1374,6 @@ export default function Home() {
                   </div>
                 ) : (
                   <>
-                    {/* EMPLOYEE FORM */}
                     <form
                       onSubmit={saveEmployee}
                       className="bg-white border border-stone-200 rounded-2xl p-5 md:p-6 mb-6"
@@ -943,11 +1423,7 @@ export default function Home() {
                           disabled={busy}
                           className="rounded-lg bg-stone-950 text-white px-5 py-2.5 text-sm font-medium disabled:opacity-50"
                         >
-                          {busy
-                            ? 'Please wait…'
-                            : editingEmployee
-                              ? 'Save changes'
-                              : 'Add employee'}
+                          {busy ? 'Please wait…' : editingEmployee ? 'Save changes' : 'Add employee'}
                         </button>
 
                         {editingEmployee && (
@@ -962,22 +1438,17 @@ export default function Home() {
                       </div>
                     </form>
 
-                    {/* EMPLOYEE SUMMARY */}
                     <div className="grid grid-cols-3 gap-3 mb-5">
                       <div className="bg-white border border-stone-200 rounded-xl p-3">
                         <p className="text-xs text-stone-500">Total team</p>
-                        <p className="text-2xl font-semibold">
-                          {employees.length}
-                        </p>
+                        <p className="text-2xl font-semibold">{employees.length}</p>
                       </div>
-
                       <div className="bg-white border border-stone-200 rounded-xl p-3">
                         <p className="text-xs text-stone-500">Active</p>
                         <p className="text-2xl font-semibold text-green-700">
                           {employees.filter(e => e.active).length}
                         </p>
                       </div>
-
                       <div className="bg-white border border-stone-200 rounded-xl p-3">
                         <p className="text-xs text-stone-500">Inactive</p>
                         <p className="text-2xl font-semibold text-red-700">
@@ -986,12 +1457,8 @@ export default function Home() {
                       </div>
                     </div>
 
-                    {/* SEARCH */}
                     <div className="relative mb-4">
-                      <Search
-                        size={17}
-                        className="absolute left-3 top-3 text-stone-400"
-                      />
+                      <Search size={17} className="absolute left-3 top-3 text-stone-400" />
                       <input
                         value={employeeSearch}
                         onChange={e => setEmployeeSearch(e.target.value)}
@@ -1000,49 +1467,29 @@ export default function Home() {
                       />
                     </div>
 
-                    {/* EMPLOYEE LIST */}
-                    <h3 className="font-semibold mb-3">
-                      Employee directory
-                    </h3>
+                    <h3 className="font-semibold mb-3">Employee directory</h3>
 
                     {filteredEmployees.length === 0 ? (
                       <div className="bg-white rounded-xl border border-stone-200 p-8 text-center">
                         <Users className="mx-auto text-stone-400" size={32} />
-                        <p className="font-semibold mt-3">
-                          No employees found
-                        </p>
-                        <p className="text-sm text-stone-500 mt-1">
-                          Add your first employee using the form above.
-                        </p>
+                        <p className="font-semibold mt-3">No employees found</p>
                       </div>
                     ) : (
                       <div className="space-y-3">
                         {filteredEmployees.map(employee => (
-                          <div
-                            key={employee.id}
-                            className="bg-white border border-stone-200 rounded-xl p-4"
-                          >
+                          <div key={employee.id} className="bg-white border border-stone-200 rounded-xl p-4">
                             <div className="flex flex-wrap justify-between gap-3">
                               <div>
                                 <div className="flex items-center gap-2">
-                                  <h4 className="font-semibold">
-                                    {employee.full_name}
-                                  </h4>
-
+                                  <h4 className="font-semibold">{employee.full_name}</h4>
                                   <span className={
                                     'rounded-full px-2 py-1 text-xs ' +
-                                    (employee.active
-                                      ? 'bg-green-100 text-green-800'
-                                      : 'bg-red-100 text-red-800')
+                                    (employee.active ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800')
                                   }>
                                     {employee.active ? 'Active' : 'Inactive'}
                                   </span>
                                 </div>
-
-                                <p className="text-sm text-amber-800 mt-1">
-                                  {employee.job_position}
-                                </p>
-
+                                <p className="text-sm text-amber-800 mt-1">{employee.job_position}</p>
                                 <p className="text-xs text-stone-500 mt-2 flex items-center gap-1">
                                   <Phone size={13} />
                                   {employee.phone || 'No phone number added'}
@@ -1101,9 +1548,7 @@ export default function Home() {
                   </button>
                 </div>
 
-                <h2 className="text-2xl font-semibold mb-4">
-                  Customer orders
-                </h2>
+                <h2 className="text-2xl font-semibold mb-4">Customer orders</h2>
 
                 {orders.length === 0 ? (
                   <div className="bg-white rounded-xl border border-stone-200 p-8 text-center text-stone-500">
@@ -1112,44 +1557,28 @@ export default function Home() {
                 ) : (
                   <div className="space-y-3">
                     {orders.map(order => (
-                      <div
-                        key={order.id}
-                        className="bg-white border border-stone-200 rounded-xl p-4"
-                      >
+                      <div key={order.id} className="bg-white border border-stone-200 rounded-xl p-4">
                         <div className="flex flex-wrap justify-between gap-3">
                           <div>
-                            <p className="font-semibold">
-                              {order.order_number}
-                            </p>
-                            <p className="text-sm text-stone-600">
-                              {order.product_name || 'Garment order'}
-                            </p>
+                            <p className="font-semibold">{order.order_number}</p>
+                            <p className="text-sm text-stone-600">{order.product_name || 'Garment order'}</p>
                             <p className="text-xs text-stone-500 mt-1">
                               {order.fabric_colour || 'No colour'} · {order.quantity} pieces
                             </p>
                             <p className="font-medium mt-2">
-                              LKR {Number(order.total_lkr || 0).toLocaleString('en-LK')}
+                              {money(orderValue(order))}
                             </p>
                           </div>
 
                           <div>
-                            <label className="text-xs text-stone-500">
-                              Order status
-                            </label>
+                            <label className="text-xs text-stone-500">Order status</label>
                             <select
                               value={order.status}
-                              onChange={e =>
-                                updateOrderStatus(
-                                  order.id,
-                                  e.target.value as OrderStatus
-                                )
-                              }
+                              onChange={e => updateOrderStatus(order.id, e.target.value as OrderStatus)}
                               className={inputClass}
                             >
                               {statuses.map(s => (
-                                <option key={s} value={s}>
-                                  {s.replace('_', ' ')}
-                                </option>
+                                <option key={s} value={s}>{s.replace('_', ' ')}</option>
                               ))}
                             </select>
                           </div>
@@ -1171,81 +1600,40 @@ export default function Home() {
                   <ArrowLeft size={17} /> Back to orders
                 </button>
 
-                <h2 className="text-2xl font-semibold mb-5">
-                  Create garment order
-                </h2>
+                <h2 className="text-2xl font-semibold mb-5">Create garment order</h2>
 
-                <form
-                  onSubmit={createOrder}
-                  className="bg-white border border-stone-200 rounded-2xl p-5 md:p-7 space-y-5"
-                >
+                <form onSubmit={createOrder} className="bg-white border border-stone-200 rounded-2xl p-5 md:p-7 space-y-5">
                   <div>
                     <h3 className="font-semibold mb-3">Customer details</h3>
-
                     <label className="block text-sm">
                       Customer name *
-                      <input
-                        required
-                        value={customerName}
-                        onChange={e => setCustomerName(e.target.value)}
-                        className={inputClass}
-                        placeholder="Customer or company name"
-                      />
+                      <input required value={customerName} onChange={e => setCustomerName(e.target.value)} className={inputClass} placeholder="Customer or company name" />
                     </label>
-
                     <label className="block text-sm mt-3">
                       Phone number
-                      <input
-                        value={customerPhone}
-                        onChange={e => setCustomerPhone(e.target.value)}
-                        className={inputClass}
-                        placeholder="Customer phone number"
-                      />
+                      <input value={customerPhone} onChange={e => setCustomerPhone(e.target.value)} className={inputClass} placeholder="Customer phone number" />
                     </label>
                   </div>
 
                   <div className="border-t border-stone-200 pt-5">
                     <h3 className="font-semibold mb-3">Product details</h3>
-
                     <label className="block text-sm">
                       Product name *
-                      <input
-                        required
-                        value={productName}
-                        onChange={e => setProductName(e.target.value)}
-                        className={inputClass}
-                      />
+                      <input required value={productName} onChange={e => setProductName(e.target.value)} className={inputClass} />
                     </label>
 
                     <div className="grid grid-cols-2 gap-3 mt-3">
                       <label className="text-sm">
                         Fabric colour
-                        <input
-                          value={colour}
-                          onChange={e => setColour(e.target.value)}
-                          className={inputClass}
-                          placeholder="Graphite Grey"
-                        />
+                        <input value={colour} onChange={e => setColour(e.target.value)} className={inputClass} placeholder="Graphite Grey" />
                       </label>
-
                       <label className="text-sm">
                         GSM
-                        <input
-                          type="number"
-                          min="1"
-                          value={gsm}
-                          onChange={e => setGsm(e.target.value)}
-                          className={inputClass}
-                        />
+                        <input type="number" min="1" value={gsm} onChange={e => setGsm(e.target.value)} className={inputClass} />
                       </label>
-
                       <label className="text-sm">
                         Decoration
-                        <select
-                          value={decoration}
-                          onChange={e => setDecoration(e.target.value)}
-                          className={inputClass}
-                        >
+                        <select value={decoration} onChange={e => setDecoration(e.target.value)} className={inputClass}>
                           <option>Embroidery</option>
                           <option>DTF</option>
                           <option>Screen printing</option>
@@ -1253,112 +1641,49 @@ export default function Home() {
                           <option>Other</option>
                         </select>
                       </label>
-
                       <label className="text-sm">
                         Due date
-                        <input
-                          type="date"
-                          value={dueDate}
-                          onChange={e => setDueDate(e.target.value)}
-                          className={inputClass}
-                        />
+                        <input type="date" value={dueDate} onChange={e => setDueDate(e.target.value)} className={inputClass} />
                       </label>
                     </div>
                   </div>
 
                   <div className="border-t border-stone-200 pt-5">
                     <h3 className="font-semibold mb-3">Size breakdown</h3>
-
                     <div className="space-y-2">
                       {sizes.map((item, index) => (
                         <div key={index} className="grid grid-cols-2 gap-3">
-                          <input
-                            value={item.size}
-                            onChange={e =>
-                              setSizes(old => old.map((s, i) =>
-                                i === index
-                                  ? { ...s, size: e.target.value }
-                                  : s
-                              ))
-                            }
-                            className={inputClass}
-                            placeholder="Size"
-                          />
-
-                          <input
-                            type="number"
-                            min="0"
-                            value={item.quantity}
-                            onChange={e =>
-                              setSizes(old => old.map((s, i) =>
-                                i === index
-                                  ? { ...s, quantity: e.target.value }
-                                  : s
-                              ))
-                            }
-                            className={inputClass}
-                            placeholder="Quantity"
-                          />
+                          <input value={item.size} onChange={e => setSizes(old => old.map((s, i) => i === index ? { ...s, size: e.target.value } : s))} className={inputClass} placeholder="Size" />
+                          <input type="number" min="0" value={item.quantity} onChange={e => setSizes(old => old.map((s, i) => i === index ? { ...s, quantity: e.target.value } : s))} className={inputClass} placeholder="Quantity" />
                         </div>
                       ))}
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setSizes(old => [
-                          ...old,
-                          { size: '', quantity: '0' }
-                        ])
-                      }
-                      className="text-sm text-amber-800 mt-3"
-                    >
+                    <button type="button" onClick={() => setSizes(old => [...old, { size: '', quantity: '0' }])} className="text-sm text-amber-800 mt-3">
                       + Add another size
                     </button>
 
-                    <p className="font-semibold mt-3">
-                      Total quantity: {totalQuantity} pieces
-                    </p>
+                    <p className="font-semibold mt-3">Total quantity: {totalQuantity} pieces</p>
                   </div>
 
                   <div className="border-t border-stone-200 pt-5">
                     <h3 className="font-semibold mb-3">Pricing</h3>
-
                     <label className="block text-sm">
                       Unit price (LKR per piece)
-                      <input
-                        type="number"
-                        min="0"
-                        step="0.01"
-                        value={unitPrice}
-                        onChange={e => setUnitPrice(e.target.value)}
-                        className={inputClass}
-                      />
+                      <input type="number" min="0" step="0.01" value={unitPrice} onChange={e => setUnitPrice(e.target.value)} className={inputClass} />
                     </label>
-
                     <div className="bg-amber-50 rounded-xl p-4 mt-4">
                       <p className="text-sm text-stone-600">Order total</p>
-                      <p className="text-2xl font-semibold text-amber-900">
-                        LKR {totalPrice.toLocaleString('en-LK')}
-                      </p>
+                      <p className="text-2xl font-semibold text-amber-900">{money(totalPrice)}</p>
                     </div>
                   </div>
 
                   <label className="block text-sm">
                     Notes
-                    <textarea
-                      value={notes}
-                      onChange={e => setNotes(e.target.value)}
-                      className={inputClass}
-                      rows={3}
-                      placeholder="Additional order instructions"
-                    />
+                    <textarea value={notes} onChange={e => setNotes(e.target.value)} className={inputClass} rows={3} placeholder="Additional order instructions" />
                   </label>
 
-                  <button
-                    disabled={busy}
-                    className="w-full rounded-lg bg-stone-950 text-white py-3 font-medium disabled:opacity-50"
-                  >
+                  <button disabled={busy} className="w-full rounded-lg bg-stone-950 text-white py-3 font-medium disabled:opacity-50">
                     {busy ? 'Saving order…' : 'Save order'}
                   </button>
                 </form>
@@ -1369,36 +1694,23 @@ export default function Home() {
             {page === 'production' && (
               <div>
                 <div className="flex flex-wrap justify-between items-center gap-3 mb-5">
-                  <button
-                    onClick={() => setPage('dashboard')}
-                    className="flex items-center gap-2 text-sm text-stone-600"
-                  >
+                  <button onClick={() => setPage('dashboard')} className="flex items-center gap-2 text-sm text-stone-600">
                     <ArrowLeft size={17} /> Dashboard
                   </button>
 
                   <div className="flex gap-2">
-                    <button
-                      onClick={loadProduction}
-                      className="flex items-center gap-2 border border-stone-300 bg-white rounded-lg px-3 py-2 text-sm"
-                    >
+                    <button onClick={loadProduction} className="flex items-center gap-2 border border-stone-300 bg-white rounded-lg px-3 py-2 text-sm">
                       <RefreshCw size={15} /> Refresh
                     </button>
-
                     {isManager && (
-                      <button
-                        onClick={() => setPage('new-task')}
-                        className="flex items-center gap-2 rounded-lg bg-stone-950 text-white px-4 py-2.5 text-sm"
-                      >
+                      <button onClick={() => setPage('new-task')} className="flex items-center gap-2 rounded-lg bg-stone-950 text-white px-4 py-2.5 text-sm">
                         <Plus size={17} /> New task
                       </button>
                     )}
                   </div>
                 </div>
 
-                <h2 className="text-2xl font-semibold mb-2">
-                  Production floor
-                </h2>
-
+                <h2 className="text-2xl font-semibold mb-2">Production floor</h2>
                 <p className="text-sm text-stone-500 mb-5">
                   Production stages, assigned work and completed quantities.
                 </p>
@@ -1408,136 +1720,76 @@ export default function Home() {
                     <p className="text-xs text-stone-500">Total tasks</p>
                     <p className="text-2xl font-semibold">{tasks.length}</p>
                   </div>
-
                   <div className="bg-white border border-stone-200 rounded-xl p-3">
                     <p className="text-xs text-stone-500">In progress</p>
-                    <p className="text-2xl font-semibold">
-                      {tasks.filter(t => t.status === 'in_progress').length}
-                    </p>
+                    <p className="text-2xl font-semibold">{tasks.filter(t => t.status === 'in_progress').length}</p>
                   </div>
-
                   <div className="bg-white border border-stone-200 rounded-xl p-3">
                     <p className="text-xs text-stone-500">Completed</p>
-                    <p className="text-2xl font-semibold">
-                      {tasks.filter(t => t.status === 'done').length}
-                    </p>
+                    <p className="text-2xl font-semibold">{tasks.filter(t => t.status === 'done').length}</p>
                   </div>
                 </div>
 
                 {tasks.length === 0 ? (
                   <div className="bg-white rounded-xl border border-stone-200 p-8 text-center">
                     <Factory className="mx-auto text-stone-400" size={32} />
-                    <p className="font-semibold mt-3">
-                      No production tasks yet
-                    </p>
-                    <p className="text-sm text-stone-500 mt-1">
-                      Create a task from an existing customer order.
-                    </p>
+                    <p className="font-semibold mt-3">No production tasks yet</p>
+                    <p className="text-sm text-stone-500 mt-1">Create a task from an existing customer order.</p>
                   </div>
                 ) : (
                   <div className="space-y-3">
                     {tasks.map(task => {
                       const order = getOrder(task);
-
                       return (
-                        <div
-                          key={task.id}
-                          className="bg-white border border-stone-200 rounded-xl p-4"
-                        >
+                        <div key={task.id} className="bg-white border border-stone-200 rounded-xl p-4">
                           <div className="flex flex-wrap justify-between gap-3">
                             <div>
-                              <p className="font-semibold">
-                                {order?.order_number || 'Order'}
-                              </p>
-
-                              <p className="text-sm text-stone-600">
-                                {order?.product_name || 'Garment order'}
-                              </p>
-
-                              <p className="text-sm font-medium text-amber-800 mt-2">
-                                {labelStage(task.stage)}
-                              </p>
-
-                              <p className="text-xs text-stone-500 mt-1">
-                                Assigned: {getEmployeeName(task.assigned_to)}
-                              </p>
+                              <p className="font-semibold">{order?.order_number || 'Order'}</p>
+                              <p className="text-sm text-stone-600">{order?.product_name || 'Garment order'}</p>
+                              <p className="text-sm font-medium text-amber-800 mt-2">{labelStage(task.stage)}</p>
+                              <p className="text-xs text-stone-500 mt-1">Assigned: {getEmployeeName(task.assigned_to)}</p>
                             </div>
 
                             <div className="text-right">
                               <span className={
                                 'inline-block rounded-full px-3 py-1 text-xs ' +
-                                (task.status === 'done'
-                                  ? 'bg-green-100 text-green-800'
-                                  : task.status === 'in_progress'
-                                    ? 'bg-blue-100 text-blue-800'
-                                    : task.status === 'blocked'
-                                      ? 'bg-red-100 text-red-800'
-                                      : 'bg-stone-100 text-stone-700')
+                                (task.status === 'done' ? 'bg-green-100 text-green-800' :
+                                  task.status === 'in_progress' ? 'bg-blue-100 text-blue-800' :
+                                  task.status === 'blocked' ? 'bg-red-100 text-red-800' :
+                                  'bg-stone-100 text-stone-700')
                               }>
                                 {labelStage(task.status)}
                               </span>
-
-                              <p className="text-sm mt-3">
-                                {task.completed_quantity} / {task.planned_quantity} pieces
-                              </p>
+                              <p className="text-sm mt-3">{task.completed_quantity} / {task.planned_quantity} pieces</p>
                             </div>
                           </div>
 
                           {isManager && (
                             <div className="border-t border-stone-200 mt-4 pt-3">
                               {task.status !== 'done' && (
-                                <button
-                                  type="button"
-                                  onClick={() => toggleTaskBlocked(task)}
-                                  className={
-                                    task.status === 'blocked'
-                                      ? 'rounded-lg bg-emerald-700 text-white px-4 py-2 text-sm font-medium'
-                                      : 'rounded-lg bg-red-700 text-white px-4 py-2 text-sm font-medium'
-                                  }
-                                >
-                                  {task.status === 'blocked'
-                                    ? 'Resume task'
-                                    : 'Mark as blocked'}
+                                <button type="button" onClick={() => toggleTaskBlocked(task)} className={
+                                  task.status === 'blocked'
+                                    ? 'rounded-lg bg-emerald-700 text-white px-4 py-2 text-sm font-medium'
+                                    : 'rounded-lg bg-red-700 text-white px-4 py-2 text-sm font-medium'
+                                }>
+                                  {task.status === 'blocked' ? 'Resume task' : 'Mark as blocked'}
                                 </button>
                               )}
 
                               {task.status === 'blocked' ? (
-                                <p className="text-sm text-red-700 mt-3">
-                                  This task is blocked. Resume it before updating completed quantity.
-                                </p>
+                                <p className="text-sm text-red-700 mt-3">This task is blocked. Resume it before updating completed quantity.</p>
                               ) : task.status !== 'done' ? (
                                 <>
                                   <label className="block text-xs text-stone-500 mt-3">
                                     Update completed quantity
-                                    <input
-                                      type="number"
-                                      min="0"
-                                      max={task.planned_quantity}
-                                      value={
-                                        taskProgress[task.id] ??
-                                        String(task.completed_quantity)
-                                      }
-                                      onChange={e =>
-                                        setTaskProgress(old => ({
-                                          ...old,
-                                          [task.id]: e.target.value
-                                        }))
-                                      }
-                                      className={inputClass}
-                                    />
+                                    <input type="number" min="0" max={task.planned_quantity} value={taskProgress[task.id] ?? String(task.completed_quantity)} onChange={e => setTaskProgress(old => ({ ...old, [task.id]: e.target.value }))} className={inputClass} />
                                   </label>
-
-                                  <button
-                                    onClick={() => saveTaskProgress(task)}
-                                    className="mt-3 rounded-lg bg-stone-950 text-white px-4 py-2 text-sm"
-                                  >
+                                  <button onClick={() => saveTaskProgress(task)} className="mt-3 rounded-lg bg-stone-950 text-white px-4 py-2 text-sm">
                                     Save progress
                                   </button>
                                 </>
                               ) : (
-                                <p className="text-sm text-green-700 mt-3">
-                                  This task is completed.
-                                </p>
+                                <p className="text-sm text-green-700 mt-3">This task is completed.</p>
                               )}
                             </div>
                           )}
@@ -1552,42 +1804,25 @@ export default function Home() {
             {/* CREATE PRODUCTION TASK */}
             {page === 'new-task' && (
               <div>
-                <button
-                  onClick={() => setPage('production')}
-                  className="flex items-center gap-2 text-sm text-stone-600 mb-5"
-                >
+                <button onClick={() => setPage('production')} className="flex items-center gap-2 text-sm text-stone-600 mb-5">
                   <ArrowLeft size={17} /> Back to production
                 </button>
 
-                <h2 className="text-2xl font-semibold mb-5">
-                  Create production task
-                </h2>
+                <h2 className="text-2xl font-semibold mb-5">Create production task</h2>
 
                 {!isManager ? (
                   <div className="bg-white border border-stone-200 rounded-xl p-6">
                     You do not have permission to create production tasks.
                   </div>
                 ) : (
-                  <form
-                    onSubmit={createTask}
-                    className="bg-white border border-stone-200 rounded-2xl p-5 md:p-7 space-y-4"
-                  >
+                  <form onSubmit={createTask} className="bg-white border border-stone-200 rounded-2xl p-5 md:p-7 space-y-4">
                     <label className="block text-sm">
                       Select customer order *
-                      <select
-                        required
-                        value={taskOrder}
-                        onChange={e => {
-                          setTaskOrder(e.target.value);
-                          const selected = orders.find(
-                            o => o.id === e.target.value
-                          );
-                          if (selected) {
-                            setTaskQuantity(String(selected.quantity));
-                          }
-                        }}
-                        className={inputClass}
-                      >
+                      <select required value={taskOrder} onChange={e => {
+                        setTaskOrder(e.target.value);
+                        const selected = orders.find(o => o.id === e.target.value);
+                        if (selected) setTaskQuantity(String(selected.quantity));
+                      }} className={inputClass}>
                         <option value="">Choose an order</option>
                         {orders.map(order => (
                           <option key={order.id} value={order.id}>
@@ -1599,82 +1834,42 @@ export default function Home() {
 
                     <label className="block text-sm">
                       Production stage *
-                      <select
-                        required
-                        value={taskStage}
-                        onChange={e =>
-                          setTaskStage(e.target.value as ProductionStage)
-                        }
-                        className={inputClass}
-                      >
-                        {stages.map(stage => (
-                          <option key={stage} value={stage}>
-                            {labelStage(stage)}
-                          </option>
-                        ))}
+                      <select required value={taskStage} onChange={e => setTaskStage(e.target.value as ProductionStage)} className={inputClass}>
+                        {stages.map(stage => <option key={stage} value={stage}>{labelStage(stage)}</option>)}
                       </select>
                     </label>
 
                     <label className="block text-sm">
                       Assign production employee
-                      <select
-                        value={taskEmployee}
-                        onChange={e => setTaskEmployee(e.target.value)}
-                        className={inputClass}
-                      >
-                        <option value="">
-                          Unassigned — assign later
-                        </option>
-
+                      <select value={taskEmployee} onChange={e => setTaskEmployee(e.target.value)} className={inputClass}>
+                        <option value="">Unassigned — assign later</option>
                         {employees.map(employee => (
                           <option key={employee.id} value={employee.id}>
                             {employee.full_name} — {employee.job_position}
                           </option>
                         ))}
                       </select>
-
                       {employees.length === 0 && (
-                        <p className="text-xs text-stone-500 mt-2">
-                          No active employees yet. Add employees in Team Management.
-                        </p>
+                        <p className="text-xs text-stone-500 mt-2">No active employees yet. Add employees in Team Management.</p>
                       )}
                     </label>
 
                     <label className="block text-sm">
                       Planned quantity *
-                      <input
-                        required
-                        type="number"
-                        min="1"
-                        value={taskQuantity}
-                        onChange={e => setTaskQuantity(e.target.value)}
-                        className={inputClass}
-                        placeholder="Number of pieces"
-                      />
+                      <input required type="number" min="1" value={taskQuantity} onChange={e => setTaskQuantity(e.target.value)} className={inputClass} placeholder="Number of pieces" />
                     </label>
 
                     <label className="block text-sm">
                       Task notes
-                      <textarea
-                        value={taskNotes}
-                        onChange={e => setTaskNotes(e.target.value)}
-                        className={inputClass}
-                        rows={3}
-                        placeholder="Instructions for this production stage"
-                      />
+                      <textarea value={taskNotes} onChange={e => setTaskNotes(e.target.value)} className={inputClass} rows={3} placeholder="Instructions for this production stage" />
                     </label>
 
-                    <button
-                      disabled={busy || orders.length === 0}
-                      className="w-full rounded-lg bg-stone-950 text-white py-3 font-medium disabled:opacity-50"
-                    >
+                    <button disabled={busy || orders.length === 0} className="w-full rounded-lg bg-stone-950 text-white py-3 font-medium disabled:opacity-50">
                       {busy ? 'Creating task…' : 'Create production task'}
                     </button>
 
                     {orders.length === 0 && (
-                      <p className="text-xs text-red-700">
-                        Create a customer order before creating a production task.
-                      </p>
+                      <p className="text-xs text-red-700">Create a customer order before creating a production task.</p>
                     )}
                   </form>
                 )}
@@ -1688,7 +1883,6 @@ export default function Home() {
                 ? ' · Team and production management access'
                 : ' · Production view-only access'}
             </div>
-
           </>
         )}
       </section>
