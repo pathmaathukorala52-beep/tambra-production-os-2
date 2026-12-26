@@ -479,13 +479,13 @@ export default function Home() {
         'Completed quantity must be between 0 and ' +
         task.planned_quantity + '.'
       );
-      return;
+  return;
     }
 
     let newStatus: TaskStatus = 'queued';
 
-    if (completed === task.planned_quantity) {
-      newStatus = 'completed';
+    if (completed >= task.planned_quantity) {
+      newStatus = 'done';
     } else if (completed > 0) {
       newStatus = 'in_progress';
     }
@@ -498,7 +498,7 @@ export default function Home() {
       started_at: completed > 0
         ? task.started_at || now
         : null,
-      completed_at: newStatus === 'completed' ? now : null
+      completed_at: newStatus === 'done' ? now : null
     };
 
     const { error } = await supabase
