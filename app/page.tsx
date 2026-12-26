@@ -205,6 +205,14 @@ export default function Home() {
   const [financeOrders, setFinanceOrders] = useState<Order[]>([]);
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [payments, setPayments] = useState<Payment[]>([]);
+  const [expenses, setExpenses] = useState<Expense[]>([]);
+const [expenseCategory, setExpenseCategory] = useState('Materials');
+const [expenseDescription, setExpenseDescription] = useState('');
+const [expenseAmount, setExpenseAmount] = useState('');
+const [expenseReference, setExpenseReference] = useState('');
+const [expenseDate, setExpenseDate] = useState(
+  new Date().toLocaleDateString('en-CA')
+);
   const [paymentOrder, setPaymentOrder] = useState('');
   const [paymentAmount, setPaymentAmount] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('Bank transfer');
