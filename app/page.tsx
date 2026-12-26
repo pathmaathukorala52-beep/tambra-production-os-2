@@ -442,7 +442,7 @@ export default function Home() {
         order_id: taskOrder,
         stage: taskStage,
         assigned_to: taskEmployee || null,
-        status: 'pending',
+        status: 'queued',
         planned_quantity: quantity,
         completed_quantity: 0,
         notes: taskNotes.trim() || null
