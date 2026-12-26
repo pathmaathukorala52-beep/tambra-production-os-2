@@ -1,43 +1,92 @@
+
 'use client';
 
 import { useEffect, useState } from 'react';
 import { createClient } from '../lib/supabase';
 import {
   Factory, ShieldCheck, Package, Users, Wallet,
-  ClipboardList, LogOut, RefreshCw, Plus, ArrowLeft
+  ClipboardList, LogOut, RefreshCw, Plus, ArrowLeft,
+  Search, Edit, UserCheck, UserX, Phone
 } from 'lucide-react';
 
 type Role = 'owner' | 'manager' | 'production' | 'inventory' | 'finance';
-type Profile = { full_name: string | null; role: Role; organization_id: string };
-type Employee = { id: string; full_name: string | null; role: Role };
-type OrderStatus = 'quote' | 'confirmed' | 'cutting' | 'sewing' | 'decoration' | 'quality_check' | 'hold' | 'dispatched' | 'cancelled';
-type Order = {
-  id: string; order_number: string; product_name: string | null;
-  quantity: number; total_lkr: number | null; status: OrderStatus;
-  fabric_colour: string | null; created_at: string;
-};
-type ProductionStage = 'cutting' | 'sewing' | 'embroidery' | 'dtf' | 'finishing' | 'quality_check' | 'packing';
-type TaskStatus = 'queued' | 'in_progress' | 'blocked' | 'done';
-type ProductionTask = {
-  id: string; order_id: string; stage: ProductionStage; assigned_to: string | null;
-  status: TaskStatus; planned_quantity: number; completed_quantity: number;
-  started_at: string | null; completed_at: string | null;
-  notes: string | null; created_at: string;
+
+type Profile = {
+  full_name: string | null;
+  role: Role;
+  organization_id: string;
 };
 
-const statuses: OrderStatus[] = ['quote', 'confirmed', 'cutting', 'sewing', 'decoration', 'quality_check', 'hold', 'dispatched', 'cancelled'];
-const stages: ProductionStage[] = ['cutting', 'sewing', 'embroidery', 'dtf', 'finishing', 'quality_check', 'packing'];
+type Employee = {
+  id: string;
+  organization_id: string;
+  full_name: string;
+  phone: string | null;
+  job_position: string;
+  active: boolean;
+  created_at: string;
+};
+
+type OrderStatus =
+  | 'quote' | 'confirmed' | 'cutting' | 'sewing'
+  | 'decoration' | 'quality_check' | 'hold'
+  | 'dispatched' | 'cancelled';
+
+type Order = {
+  id: string;
+  order_number: string;
+  product_name: string | null;
+  quantity: number;
+  total_lkr: number | null;
+  status: OrderStatus;
+  fabric_colour: string | null;
+  created_at: string;
+};
+
+type ProductionStage =
+  | 'cutting' | 'sewing' | 'embroidery' | 'dtf'
+  | 'finishing' | 'quality_check' | 'packing';
+
+type TaskStatus = 'queued' | 'in_progress' | 'blocked' | 'done';
+
+type ProductionTask = {
+  id: string;
+  order_id: string;
+  stage: ProductionStage;
+  assigned_to: string | null;
+  status: TaskStatus;
+  planned_quantity: number;
+  completed_quantity: number;
+  started_at: string | null;
+  completed_at: string | null;
+  notes: string | null;
+  created_at: string;
+};
+
+const statuses: OrderStatus[] = [
+  'quote', 'confirmed', 'cutting', 'sewing',
+  'decoration', 'quality_check', 'hold',
+  'dispatched', 'cancelled'
+];
+
+const stages: ProductionStage[] = [
+  'cutting', 'sewing', 'embroidery', 'dtf',
+  'finishing', 'quality_check', 'packing'
+];
 
 const tiles = [
   { name: 'Orders', detail: 'Customer orders and order status', icon: ClipboardList },
   { name: 'Production floor', detail: 'Work queues, stages and quality checks', icon: Factory },
   { name: 'Inventory', detail: 'Fabric, trims and stock movements', icon: Package },
-  { name: 'Team', detail: 'Employee accounts and permissions', icon: Users },
+  { name: 'Team', detail: 'Employee records and job positions', icon: Users },
   { name: 'Finance', detail: 'Payments, costs and balances in LKR', icon: Wallet },
 ];
 
-const inputClass = 'mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm';
-const labelStage = (value: string) => value.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+const inputClass =
+  'mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm';
+
+const labelStage = (value: string) =>
+  value.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
 
 export default function Home() {
   const [email, setEmail] = useState('');
@@ -45,19 +94,28 @@ export default function Home() {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [status, setStatus] = useState('Checking session…');
   const [busy, setBusy] = useState(false);
-  const [supabase, setSupabase] = useState<ReturnType<typeof createClient> | null>(null);
-  const [page, setPage] = useState<'dashboard' | 'orders' | 'new-order' | 'production' | 'new-task'>('dashboard');
+  const [supabase, setSupabase] =
+    useState<ReturnType<typeof createClient> | null>(null);
+
+  const [page, setPage] = useState<
+    'dashboard' | 'orders' | 'new-order' |
+    'production' | 'new-task' | 'team'
+  >('dashboard');
+
   const [orders, setOrders] = useState<Order[]>([]);
 
+  // CUSTOMER ORDER FORM
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
-  const [productName, setProductName] = useState('Premium Heavyweight T-shirt');
+  const [productName, setProductName] =
+    useState('Premium Heavyweight T-shirt');
   const [colour, setColour] = useState('');
   const [gsm, setGsm] = useState('240');
   const [decoration, setDecoration] = useState('Embroidery');
   const [dueDate, setDueDate] = useState('');
   const [unitPrice, setUnitPrice] = useState('0');
   const [notes, setNotes] = useState('');
+
   const [sizes, setSizes] = useState([
     { size: 'S', quantity: '0' },
     { size: 'M', quantity: '0' },
@@ -65,23 +123,40 @@ export default function Home() {
     { size: 'XL', quantity: '0' },
   ]);
 
+  // PRODUCTION
   const [tasks, setTasks] = useState<ProductionTask[]>([]);
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [taskOrder, setTaskOrder] = useState('');
-  const [taskStage, setTaskStage] = useState<ProductionStage>('cutting');
+  const [taskStage, setTaskStage] =
+    useState<ProductionStage>('cutting');
   const [taskEmployee, setTaskEmployee] = useState('');
   const [taskQuantity, setTaskQuantity] = useState('');
   const [taskNotes, setTaskNotes] = useState('');
-  const [taskProgress, setTaskProgress] = useState<Record<string, string>>({});
+  const [taskProgress, setTaskProgress] =
+    useState<Record<string, string>>({});
 
-  const isManager = profile?.role === 'owner' || profile?.role === 'manager';
+  // TEAM MANAGEMENT
+  const [employeeName, setEmployeeName] = useState('');
+  const [employeePhone, setEmployeePhone] = useState('');
+  const [employeePosition, setEmployeePosition] =
+    useState('General');
+  const [editingEmployee, setEditingEmployee] =
+    useState<string | null>(null);
+  const [employeeSearch, setEmployeeSearch] = useState('');
+
+  const isManager =
+    profile?.role === 'owner' || profile?.role === 'manager';
 
   const totalQuantity = sizes.reduce(
-    (sum, item) => sum + Math.max(0, Number(item.quantity) || 0), 0
+    (sum, item) =>
+      sum + Math.max(0, Number(item.quantity) || 0),
+    0
   );
 
-  const totalPrice = totalQuantity * Math.max(0, Number(unitPrice) || 0);
+  const totalPrice =
+    totalQuantity * Math.max(0, Number(unitPrice) || 0);
 
+  // INITIAL CONNECTION
   useEffect(() => {
     try {
       setSupabase(createClient());
@@ -93,7 +168,9 @@ export default function Home() {
   async function loadProfile() {
     if (!supabase) return;
 
-    const { data: { user } } = await supabase.auth.getUser();
+    const {
+      data: { user }
+    } = await supabase.auth.getUser();
 
     if (!user) {
       setProfile(null);
@@ -135,8 +212,11 @@ export default function Home() {
       password
     });
 
-    if (error) setStatus(error.message);
-    else await loadProfile();
+    if (error) {
+      setStatus(error.message);
+    } else {
+      await loadProfile();
+    }
 
     setBusy(false);
   }
@@ -148,10 +228,12 @@ export default function Home() {
     setProfile(null);
     setTasks([]);
     setEmployees([]);
+    setOrders([]);
     setPage('dashboard');
     setStatus('You have signed out.');
   }
 
+  // ORDERS
   async function loadOrders() {
     if (!supabase) return;
 
@@ -191,44 +273,49 @@ export default function Home() {
     setStatus('Saving order…');
 
     try {
-      const { data: { user } } = await supabase.auth.getUser();
+      const {
+        data: { user }
+      } = await supabase.auth.getUser();
 
       if (!user) throw new Error('Please sign in again.');
 
-      const { data: customer, error: customerError } = await supabase
-        .from('customers')
-        .insert({
-          organization_id: profile.organization_id,
-          name: customerName.trim(),
-          phone: customerPhone.trim() || null
-        })
-        .select('id')
-        .single();
+      const { data: customer, error: customerError } =
+        await supabase
+          .from('customers')
+          .insert({
+            organization_id: profile.organization_id,
+            name: customerName.trim(),
+            phone: customerPhone.trim() || null
+          })
+          .select('id')
+          .single();
 
       if (customerError) throw customerError;
 
       const orderNumber =
-        'TMB-' + new Date().toISOString().replace(/\D/g, '').slice(0, 14);
+        'TMB-' +
+        new Date().toISOString().replace(/\D/g, '').slice(0, 14);
 
-      const { data: order, error: orderError } = await supabase
-        .from('orders')
-        .insert({
-          organization_id: profile.organization_id,
-          customer_id: customer.id,
-          order_number: orderNumber,
-          product_name: productName.trim(),
-          status: 'quote',
-          due_date: dueDate || null,
-          decoration: decoration || null,
-          fabric_colour: colour || null,
-          gsm: gsm ? Number(gsm) : null,
-          quantity: totalQuantity,
-          unit_price_lkr: Number(unitPrice) || 0,
-          notes: notes || null,
-          created_by: user.id
-        })
-        .select('id')
-        .single();
+      const { data: order, error: orderError } =
+        await supabase
+          .from('orders')
+          .insert({
+            organization_id: profile.organization_id,
+            customer_id: customer.id,
+            order_number: orderNumber,
+            product_name: productName.trim(),
+            status: 'quote',
+            due_date: dueDate || null,
+            decoration: decoration || null,
+            fabric_colour: colour || null,
+            gsm: gsm ? Number(gsm) : null,
+            quantity: totalQuantity,
+            unit_price_lkr: Number(unitPrice) || 0,
+            notes: notes || null,
+            created_by: user.id
+          })
+          .select('id')
+          .single();
 
       if (orderError) throw orderError;
 
@@ -282,7 +369,10 @@ export default function Home() {
     setBusy(false);
   }
 
-  async function updateOrderStatus(id: string, newStatus: OrderStatus) {
+  async function updateOrderStatus(
+    id: string,
+    newStatus: OrderStatus
+  ) {
     if (!supabase) return;
 
     const { error } = await supabase
@@ -298,30 +388,164 @@ export default function Home() {
     }
   }
 
+  // TEAM MANAGEMENT
+  async function loadEmployees() {
+    if (!supabase || !profile || !isManager) return;
+
+    const { data, error } = await supabase
+      .from('employees')
+      .select('*')
+      .eq('organization_id', profile.organization_id)
+      .order('created_at', { ascending: false });
+
+    if (error) {
+      setStatus('Could not load employees: ' + error.message);
+      return;
+    }
+
+    setEmployees((data || []) as Employee[]);
+  }
+
+  async function openTeam() {
+    if (!isManager) {
+      setStatus('Only owners and managers can manage the team.');
+      return;
+    }
+
+    setPage('team');
+    await loadEmployees();
+  }
+
+  function resetEmployeeForm() {
+    setEmployeeName('');
+    setEmployeePhone('');
+    setEmployeePosition('General');
+    setEditingEmployee(null);
+  }
+
+  async function saveEmployee(e: React.FormEvent) {
+    e.preventDefault();
+
+    if (!supabase || !profile || !isManager) return;
+
+    if (!employeeName.trim()) {
+      setStatus('Please enter the employee name.');
+      return;
+    }
+
+    if (!employeePosition.trim()) {
+      setStatus('Please enter a job position.');
+      return;
+    }
+
+    setBusy(true);
+    setStatus(
+      editingEmployee ? 'Updating employee…' : 'Adding employee…'
+    );
+
+    const employeeData = {
+      full_name: employeeName.trim(),
+      phone: employeePhone.trim() || null,
+      job_position: employeePosition.trim()
+    };
+
+    let error;
+
+    if (editingEmployee) {
+      const result = await supabase
+        .from('employees')
+        .update(employeeData)
+        .eq('id', editingEmployee)
+        .eq('organization_id', profile.organization_id);
+
+      error = result.error;
+    } else {
+      const result = await supabase
+        .from('employees')
+        .insert({
+          ...employeeData,
+          organization_id: profile.organization_id,
+          active: true
+        });
+
+      error = result.error;
+    }
+
+    if (error) {
+      setStatus('EMPLOYEE ERROR: ' + error.message);
+    } else {
+      setStatus(
+        editingEmployee
+          ? 'Employee updated successfully.'
+          : 'Employee added successfully.'
+      );
+
+      resetEmployeeForm();
+      await loadEmployees();
+    }
+
+    setBusy(false);
+  }
+
+  function startEditEmployee(employee: Employee) {
+    setEmployeeName(employee.full_name);
+    setEmployeePhone(employee.phone || '');
+    setEmployeePosition(employee.job_position);
+    setEditingEmployee(employee.id);
+    setStatus('Editing ' + employee.full_name);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  async function toggleEmployeeActive(employee: Employee) {
+    if (!supabase || !profile || !isManager) return;
+
+    const { error } = await supabase
+      .from('employees')
+      .update({ active: !employee.active })
+      .eq('id', employee.id)
+      .eq('organization_id', profile.organization_id);
+
+    if (error) {
+      setStatus('Employee status update failed: ' + error.message);
+    } else {
+      setStatus(
+        employee.active
+          ? 'Employee deactivated.'
+          : 'Employee activated.'
+      );
+      await loadEmployees();
+    }
+  }
+
+  // PRODUCTION
   async function loadProduction() {
     if (!supabase || !profile) return;
 
     setStatus('Loading production tasks…');
 
-    const { data: taskData, error: taskError } = await supabase
-      .from('production_tasks')
-      .select('*')
-      .order('created_at', { ascending: false });
+    const { data: taskData, error: taskError } =
+      await supabase
+        .from('production_tasks')
+        .select('*')
+        .order('created_at', { ascending: false });
 
     if (taskError) {
-      setStatus('Could not load production tasks: ' + taskError.message);
+      setStatus(
+        'Could not load production tasks: ' + taskError.message
+      );
       return;
     }
 
     setTasks((taskData || []) as ProductionTask[]);
 
     if (isManager) {
-      const { data: employeeData, error: employeeError } = await supabase
-        .from('profiles')
-        .select('id,full_name,role')
-        .eq('organization_id', profile.organization_id)
-        .eq('active', true)
-        .eq('role', 'production');
+      const { data: employeeData, error: employeeError } =
+        await supabase
+          .from('employees')
+          .select('*')
+          .eq('organization_id', profile.organization_id)
+          .eq('active', true)
+          .order('full_name');
 
       if (employeeError) {
         setEmployees([]);
@@ -401,7 +625,6 @@ export default function Home() {
     setBusy(false);
   }
 
-  // Save production progress. A blocked task must be resumed first.
   async function saveTaskProgress(task: ProductionTask) {
     if (!supabase || !isManager) return;
 
@@ -454,7 +677,6 @@ export default function Home() {
     }
   }
 
-  // NEW FEATURE: Block or resume an unfinished production task.
   async function toggleTaskBlocked(task: ProductionTask) {
     if (!supabase || !isManager) return;
 
@@ -506,8 +728,20 @@ export default function Home() {
     return employee?.full_name || 'Assigned employee';
   }
 
+  const filteredEmployees = employees.filter(employee =>
+    employee.full_name.toLowerCase().includes(
+      employeeSearch.toLowerCase()
+    ) ||
+    employee.job_position.toLowerCase().includes(
+      employeeSearch.toLowerCase()
+    ) ||
+    (employee.phone || '').includes(employeeSearch)
+  );
+
   return (
     <main className="min-h-screen bg-stone-50">
+
+      {/* HEADER */}
       <header className="bg-stone-950 text-white px-5 py-5 md:px-10 flex items-center justify-between">
         <div className="flex items-center gap-3">
           <div className="rounded-xl bg-amber-700 p-2">
@@ -520,20 +754,23 @@ export default function Home() {
             </p>
           </div>
         </div>
+
         <span className="text-xs rounded-full border border-stone-700 px-3 py-1 text-stone-300">
           SRI LANKA · LKR
         </span>
       </header>
 
       <section className="max-w-6xl mx-auto px-5 py-8 md:px-10">
+
         {!profile ? (
           <div className="max-w-md mx-auto bg-white border border-stone-200 rounded-2xl p-6 shadow-sm">
             <div className="flex items-center gap-2 mb-2">
               <ShieldCheck className="text-amber-700" />
               <h1 className="text-xl font-semibold">Team sign in</h1>
             </div>
+
             <p className="text-sm text-stone-500 mb-6">
-              Use your TAMBRA team account.
+              Use your TAMBRA owner or manager account.
             </p>
 
             <form onSubmit={signIn} className="space-y-3">
@@ -571,6 +808,8 @@ export default function Home() {
           </div>
         ) : (
           <>
+
+            {/* WORKSPACE HEADING */}
             <div className="flex flex-wrap items-end justify-between gap-4 mb-7">
               <div>
                 <p className="text-sm text-amber-800 font-semibold">
@@ -589,6 +828,7 @@ export default function Home() {
               </button>
             </div>
 
+            {/* DASHBOARD */}
             {page === 'dashboard' && (
               <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
                 {tiles.map(t => (
@@ -597,6 +837,7 @@ export default function Home() {
                     onClick={() => {
                       if (t.name === 'Orders') setPage('orders');
                       if (t.name === 'Production floor') openProduction();
+                      if (t.name === 'Team') openTeam();
                     }}
                     className="text-left bg-white border border-stone-200 rounded-2xl p-5 hover:border-amber-700"
                   >
@@ -608,13 +849,240 @@ export default function Home() {
                         ? 'Open order management →'
                         : t.name === 'Production floor'
                           ? 'Open production management →'
-                          : 'Coming in a future phase'}
+                          : t.name === 'Team'
+                            ? 'Open team management →'
+                            : 'Coming in a future phase'}
                     </p>
                   </button>
                 ))}
               </div>
             )}
 
+            {/* TEAM MANAGEMENT */}
+            {page === 'team' && (
+              <div>
+                <div className="flex flex-wrap justify-between items-center gap-3 mb-5">
+                  <button
+                    onClick={() => {
+                      resetEmployeeForm();
+                      setPage('dashboard');
+                    }}
+                    className="flex items-center gap-2 text-sm text-stone-600"
+                  >
+                    <ArrowLeft size={17} /> Dashboard
+                  </button>
+
+                  <button
+                    onClick={loadEmployees}
+                    className="flex items-center gap-2 border border-stone-300 bg-white rounded-lg px-3 py-2 text-sm"
+                  >
+                    <RefreshCw size={15} /> Refresh
+                  </button>
+                </div>
+
+                <h2 className="text-2xl font-semibold">
+                  Team Management
+                </h2>
+                <p className="text-sm text-stone-500 mt-1 mb-5">
+                  Manage TAMBRA employees, job positions and contact details.
+                </p>
+
+                {!isManager ? (
+                  <div className="bg-white border rounded-xl p-6">
+                    Only owners and managers can manage employees.
+                  </div>
+                ) : (
+                  <>
+                    {/* EMPLOYEE FORM */}
+                    <form
+                      onSubmit={saveEmployee}
+                      className="bg-white border border-stone-200 rounded-2xl p-5 md:p-6 mb-6"
+                    >
+                      <h3 className="font-semibold text-lg mb-4">
+                        {editingEmployee ? 'Edit employee' : 'Add new employee'}
+                      </h3>
+
+                      <div className="grid md:grid-cols-2 gap-4">
+                        <label className="block text-sm">
+                          Employee full name *
+                          <input
+                            required
+                            value={employeeName}
+                            onChange={e => setEmployeeName(e.target.value)}
+                            className={inputClass}
+                            placeholder="Enter employee name"
+                          />
+                        </label>
+
+                        <label className="block text-sm">
+                          WhatsApp phone number
+                          <input
+                            type="tel"
+                            value={employeePhone}
+                            onChange={e => setEmployeePhone(e.target.value)}
+                            className={inputClass}
+                            placeholder="+94 7XXXXXXXX"
+                          />
+                        </label>
+
+                        <label className="block text-sm md:col-span-2">
+                          Job position *
+                          <input
+                            required
+                            value={employeePosition}
+                            onChange={e => setEmployeePosition(e.target.value)}
+                            className={inputClass}
+                            placeholder="e.g. Cutting, Sewing, Finishing"
+                          />
+                        </label>
+                      </div>
+
+                      <div className="flex flex-wrap gap-2 mt-5">
+                        <button
+                          type="submit"
+                          disabled={busy}
+                          className="rounded-lg bg-stone-950 text-white px-5 py-2.5 text-sm font-medium disabled:opacity-50"
+                        >
+                          {busy
+                            ? 'Please wait…'
+                            : editingEmployee
+                              ? 'Save changes'
+                              : 'Add employee'}
+                        </button>
+
+                        {editingEmployee && (
+                          <button
+                            type="button"
+                            onClick={resetEmployeeForm}
+                            className="rounded-lg border border-stone-300 px-5 py-2.5 text-sm"
+                          >
+                            Cancel edit
+                          </button>
+                        )}
+                      </div>
+                    </form>
+
+                    {/* EMPLOYEE SUMMARY */}
+                    <div className="grid grid-cols-3 gap-3 mb-5">
+                      <div className="bg-white border border-stone-200 rounded-xl p-3">
+                        <p className="text-xs text-stone-500">Total team</p>
+                        <p className="text-2xl font-semibold">
+                          {employees.length}
+                        </p>
+                      </div>
+
+                      <div className="bg-white border border-stone-200 rounded-xl p-3">
+                        <p className="text-xs text-stone-500">Active</p>
+                        <p className="text-2xl font-semibold text-green-700">
+                          {employees.filter(e => e.active).length}
+                        </p>
+                      </div>
+
+                      <div className="bg-white border border-stone-200 rounded-xl p-3">
+                        <p className="text-xs text-stone-500">Inactive</p>
+                        <p className="text-2xl font-semibold text-red-700">
+                          {employees.filter(e => !e.active).length}
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* SEARCH */}
+                    <div className="relative mb-4">
+                      <Search
+                        size={17}
+                        className="absolute left-3 top-3 text-stone-400"
+                      />
+                      <input
+                        value={employeeSearch}
+                        onChange={e => setEmployeeSearch(e.target.value)}
+                        placeholder="Search name, position or phone number"
+                        className="w-full rounded-lg border border-stone-300 pl-10 pr-3 py-2.5 text-sm"
+                      />
+                    </div>
+
+                    {/* EMPLOYEE LIST */}
+                    <h3 className="font-semibold mb-3">
+                      Employee directory
+                    </h3>
+
+                    {filteredEmployees.length === 0 ? (
+                      <div className="bg-white rounded-xl border border-stone-200 p-8 text-center">
+                        <Users className="mx-auto text-stone-400" size={32} />
+                        <p className="font-semibold mt-3">
+                          No employees found
+                        </p>
+                        <p className="text-sm text-stone-500 mt-1">
+                          Add your first employee using the form above.
+                        </p>
+                      </div>
+                    ) : (
+                      <div className="space-y-3">
+                        {filteredEmployees.map(employee => (
+                          <div
+                            key={employee.id}
+                            className="bg-white border border-stone-200 rounded-xl p-4"
+                          >
+                            <div className="flex flex-wrap justify-between gap-3">
+                              <div>
+                                <div className="flex items-center gap-2">
+                                  <h4 className="font-semibold">
+                                    {employee.full_name}
+                                  </h4>
+
+                                  <span className={
+                                    'rounded-full px-2 py-1 text-xs ' +
+                                    (employee.active
+                                      ? 'bg-green-100 text-green-800'
+                                      : 'bg-red-100 text-red-800')
+                                  }>
+                                    {employee.active ? 'Active' : 'Inactive'}
+                                  </span>
+                                </div>
+
+                                <p className="text-sm text-amber-800 mt-1">
+                                  {employee.job_position}
+                                </p>
+
+                                <p className="text-xs text-stone-500 mt-2 flex items-center gap-1">
+                                  <Phone size={13} />
+                                  {employee.phone || 'No phone number added'}
+                                </p>
+                              </div>
+
+                              <div className="flex items-center gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => startEditEmployee(employee)}
+                                  className="flex items-center gap-1 border border-stone-300 rounded-lg px-3 py-2 text-sm"
+                                >
+                                  <Edit size={14} /> Edit
+                                </button>
+
+                                <button
+                                  type="button"
+                                  onClick={() => toggleEmployeeActive(employee)}
+                                  className={
+                                    employee.active
+                                      ? 'flex items-center gap-1 bg-red-700 text-white rounded-lg px-3 py-2 text-sm'
+                                      : 'flex items-center gap-1 bg-green-700 text-white rounded-lg px-3 py-2 text-sm'
+                                  }
+                                >
+                                  {employee.active
+                                    ? <><UserX size={14} /> Deactivate</>
+                                    : <><UserCheck size={14} /> Activate</>}
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
+
+            {/* ORDERS */}
             {page === 'orders' && (
               <div>
                 <div className="flex flex-wrap justify-between items-center gap-3 mb-5">
@@ -650,7 +1118,9 @@ export default function Home() {
                       >
                         <div className="flex flex-wrap justify-between gap-3">
                           <div>
-                            <p className="font-semibold">{order.order_number}</p>
+                            <p className="font-semibold">
+                              {order.order_number}
+                            </p>
                             <p className="text-sm text-stone-600">
                               {order.product_name || 'Garment order'}
                             </p>
@@ -691,6 +1161,7 @@ export default function Home() {
               </div>
             )}
 
+            {/* NEW ORDER */}
             {page === 'new-order' && (
               <div>
                 <button
@@ -710,6 +1181,7 @@ export default function Home() {
                 >
                   <div>
                     <h3 className="font-semibold mb-3">Customer details</h3>
+
                     <label className="block text-sm">
                       Customer name *
                       <input
@@ -734,6 +1206,7 @@ export default function Home() {
 
                   <div className="border-t border-stone-200 pt-5">
                     <h3 className="font-semibold mb-3">Product details</h3>
+
                     <label className="block text-sm">
                       Product name *
                       <input
@@ -795,6 +1268,7 @@ export default function Home() {
 
                   <div className="border-t border-stone-200 pt-5">
                     <h3 className="font-semibold mb-3">Size breakdown</h3>
+
                     <div className="space-y-2">
                       {sizes.map((item, index) => (
                         <div key={index} className="grid grid-cols-2 gap-3">
@@ -802,19 +1276,24 @@ export default function Home() {
                             value={item.size}
                             onChange={e =>
                               setSizes(old => old.map((s, i) =>
-                                i === index ? { ...s, size: e.target.value } : s
+                                i === index
+                                  ? { ...s, size: e.target.value }
+                                  : s
                               ))
                             }
                             className={inputClass}
                             placeholder="Size"
                           />
+
                           <input
                             type="number"
                             min="0"
                             value={item.quantity}
                             onChange={e =>
                               setSizes(old => old.map((s, i) =>
-                                i === index ? { ...s, quantity: e.target.value } : s
+                                i === index
+                                  ? { ...s, quantity: e.target.value }
+                                  : s
                               ))
                             }
                             className={inputClass}
@@ -826,7 +1305,12 @@ export default function Home() {
 
                     <button
                       type="button"
-                      onClick={() => setSizes(old => [...old, { size: '', quantity: '0' }])}
+                      onClick={() =>
+                        setSizes(old => [
+                          ...old,
+                          { size: '', quantity: '0' }
+                        ])
+                      }
                       className="text-sm text-amber-800 mt-3"
                     >
                       + Add another size
@@ -839,6 +1323,7 @@ export default function Home() {
 
                   <div className="border-t border-stone-200 pt-5">
                     <h3 className="font-semibold mb-3">Pricing</h3>
+
                     <label className="block text-sm">
                       Unit price (LKR per piece)
                       <input
@@ -910,7 +1395,10 @@ export default function Home() {
                   </div>
                 </div>
 
-                <h2 className="text-2xl font-semibold mb-2">Production floor</h2>
+                <h2 className="text-2xl font-semibold mb-2">
+                  Production floor
+                </h2>
+
                 <p className="text-sm text-stone-500 mb-5">
                   Production stages, assigned work and completed quantities.
                 </p>
@@ -920,12 +1408,14 @@ export default function Home() {
                     <p className="text-xs text-stone-500">Total tasks</p>
                     <p className="text-2xl font-semibold">{tasks.length}</p>
                   </div>
+
                   <div className="bg-white border border-stone-200 rounded-xl p-3">
                     <p className="text-xs text-stone-500">In progress</p>
                     <p className="text-2xl font-semibold">
                       {tasks.filter(t => t.status === 'in_progress').length}
                     </p>
                   </div>
+
                   <div className="bg-white border border-stone-200 rounded-xl p-3">
                     <p className="text-xs text-stone-500">Completed</p>
                     <p className="text-2xl font-semibold">
@@ -937,7 +1427,9 @@ export default function Home() {
                 {tasks.length === 0 ? (
                   <div className="bg-white rounded-xl border border-stone-200 p-8 text-center">
                     <Factory className="mx-auto text-stone-400" size={32} />
-                    <p className="font-semibold mt-3">No production tasks yet</p>
+                    <p className="font-semibold mt-3">
+                      No production tasks yet
+                    </p>
                     <p className="text-sm text-stone-500 mt-1">
                       Create a task from an existing customer order.
                     </p>
@@ -957,12 +1449,15 @@ export default function Home() {
                               <p className="font-semibold">
                                 {order?.order_number || 'Order'}
                               </p>
+
                               <p className="text-sm text-stone-600">
                                 {order?.product_name || 'Garment order'}
                               </p>
+
                               <p className="text-sm font-medium text-amber-800 mt-2">
                                 {labelStage(task.stage)}
                               </p>
+
                               <p className="text-xs text-stone-500 mt-1">
                                 Assigned: {getEmployeeName(task.assigned_to)}
                               </p>
@@ -988,7 +1483,6 @@ export default function Home() {
                             </div>
                           </div>
 
-                          {/* BLOCK / RESUME CONTROLS */}
                           {isManager && (
                             <div className="border-t border-stone-200 mt-4 pt-3">
                               {task.status !== 'done' && (
@@ -1085,8 +1579,12 @@ export default function Home() {
                         value={taskOrder}
                         onChange={e => {
                           setTaskOrder(e.target.value);
-                          const selected = orders.find(o => o.id === e.target.value);
-                          if (selected) setTaskQuantity(String(selected.quantity));
+                          const selected = orders.find(
+                            o => o.id === e.target.value
+                          );
+                          if (selected) {
+                            setTaskQuantity(String(selected.quantity));
+                          }
                         }}
                         className={inputClass}
                       >
@@ -1104,7 +1602,9 @@ export default function Home() {
                       <select
                         required
                         value={taskStage}
-                        onChange={e => setTaskStage(e.target.value as ProductionStage)}
+                        onChange={e =>
+                          setTaskStage(e.target.value as ProductionStage)
+                        }
                         className={inputClass}
                       >
                         {stages.map(stage => (
@@ -1122,17 +1622,20 @@ export default function Home() {
                         onChange={e => setTaskEmployee(e.target.value)}
                         className={inputClass}
                       >
-                        <option value="">Unassigned — assign later</option>
+                        <option value="">
+                          Unassigned — assign later
+                        </option>
+
                         {employees.map(employee => (
                           <option key={employee.id} value={employee.id}>
-                            {employee.full_name || 'Unnamed employee'}
+                            {employee.full_name} — {employee.job_position}
                           </option>
                         ))}
                       </select>
 
                       {employees.length === 0 && (
                         <p className="text-xs text-stone-500 mt-2">
-                          No active production employees yet. You can create the task without an assignment.
+                          No active employees yet. Add employees in Team Management.
                         </p>
                       )}
                     </label>
@@ -1178,12 +1681,14 @@ export default function Home() {
               </div>
             )}
 
+            {/* ROLE */}
             <div className="mt-6 rounded-xl bg-amber-50 border border-amber-200 p-4 text-sm text-amber-950">
               <strong>Role:</strong> {profile.role}
               {isManager
-                ? ' · Production management access'
+                ? ' · Team and production management access'
                 : ' · Production view-only access'}
             </div>
+
           </>
         )}
       </section>
