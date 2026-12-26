@@ -268,9 +268,12 @@ export default function Home() {
       setPage('orders');
 
     } catch (error: unknown) {
-      setStatus(
-        error instanceof Error ? error.message : 'Could not save order.'
-      );
+  const message =
+    error && typeof error === 'object' && 'message' in error
+      ? String(error.message)
+      : String(error);
+
+  setStatus('ORDER ERROR: ' + message);
     }
 
     setBusy(false);
