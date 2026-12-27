@@ -40,7 +40,7 @@ type Order = {
   total_lkr: number | null;
   unit_price_lkr?: number | null;
   customer_id?: string;
-  status: OrderStatus; 
+  status: OrderStatus;
   due_date?: string | null;
   fabric_colour: string | null;
   created_at: string;
@@ -841,7 +841,7 @@ export default function Home() {
     ] = await Promise.all([
       supabase
         .from('orders')
-        .select('id,order_number,product_name,quantity,total_lkr,unit_price_lkr,customer_id,created_at')
+        .select('id,order_number,product_name,quantity,total_lkr,unit_price_lkr,customer_id,created_at,status')
         .eq('organization_id', profile.organization_id)
         .order('created_at', { ascending: false }),
 
@@ -917,7 +917,12 @@ export default function Home() {
     return Math.max(0, orderValue(order) - getPaidAmount(order.id));
   }
 
-  const totalOrderValue = financeOrders.reduce(
+  // Quotes and cancelled orders are not money owed
+  const billableOrders = financeOrders.filter(
+    order => order.status !== 'quote' && order.status !== 'cancelled'
+  );
+
+  const totalOrderValue = billableOrders.reduce(
     (sum, order) => sum + orderValue(order), 0
   );
 
@@ -925,7 +930,7 @@ export default function Home() {
     (sum, payment) => sum + Number(payment.amount_lkr || 0), 0
   );
 
-  const totalOutstanding = financeOrders.reduce(
+  const totalOutstanding = billableOrders.reduce(
     (sum, order) => sum + getBalance(order), 0
   );
 
@@ -1129,7 +1134,7 @@ export default function Home() {
     `).join('');
 
     const outstandingRows = financeOrders
-      .filter(order => getBalance(order) > 0)
+      .filter(order => billableOrders.includes(order) && getBalance(order) > 0)
       .map(order => `
         <tr>
           <td>${escapeHtml(order.order_number)}</td>
