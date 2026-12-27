@@ -40,7 +40,8 @@ type Order = {
   total_lkr: number | null;
   unit_price_lkr?: number | null;
   customer_id?: string;
-  status: OrderStatus;  due_date?: string | null;
+  status: OrderStatus; 
+  due_date?: string | null;
   fabric_colour: string | null;
   created_at: string;
 };
