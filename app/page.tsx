@@ -1832,6 +1832,13 @@ export default function Home() {
                             >
                               Download expense CSV
                             </button>
+                            <button
+  type="button"
+  onClick={downloadFinancialPdf}
+  className="rounded-lg bg-stone-950 text-white px-4 py-3 text-sm"
+>
+  Download financial PDF
+</button>
                           </div>
                         </>
                       )}
