@@ -450,7 +450,6 @@ export default function Home() {
             gsm: gsm ? Number(gsm) : null,
             quantity: totalQuantity,
             unit_price_lkr: Number(unitPrice) || 0,
-            total_lkr: totalPrice,
             notes: notes || null,
             created_by: user.id
           })
