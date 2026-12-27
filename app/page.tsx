@@ -1339,6 +1339,61 @@ export default function Home() {
   }
 
 
+  // PRODUCTION TASK PDF
+  async function downloadTaskPdf(task: ProductionTask) {
+    // Open first: phones block windows opened after a wait
+    const win = window.open('', '_blank');
+    if (!win || !supabase) {
+      win?.close();
+      setStatus('The PDF window was blocked. Allow pop-ups and try again.');
+      return;
+    }
+
+    const order = getOrder(task);
+    const { data: sizeData, error } = await supabase
+      .from('order_items')
+      .select('size_label,quantity')
+      .eq('order_id', task.order_id);
+
+    const esc = (v: unknown) =>
+      String(v ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+
+    const sizes = error
+      ? 'Could not load sizes. Please ask your supervisor.'
+      : (sizeData || []).map(i => `${i.size_label}: ${i.quantity}`).join(', ') || '-';
+
+    const rows = [
+      ['Task number', task.id.slice(0, 8).toUpperCase()],
+      ['Employee', getEmployeeName(task.assigned_to)],
+      ['Order', order?.order_number],
+      ['Product', order?.product_name || 'Garment order'],
+      ['Stage', labelStage(task.stage)],
+      ['Task quantity', `${task.planned_quantity} pieces`],
+      ['Completed', `${task.completed_quantity} pieces`],
+      ['Sizes (whole order)', sizes],
+      ['Instructions', task.notes || '-'],
+      ['Due date', order?.due_date || '-'],
+      ['Status', labelStage(task.status)]
+    ];
+
+    win.document.write(`<!doctype html><html><head><meta charset="utf-8">
+      <meta name="viewport" content="width=device-width, initial-scale=1">
+      <title>TAMBRA-task-${esc(task.id.slice(0, 8))}</title>
+      <style>
+        body { font-family: Arial, sans-serif; margin: 16px; }
+        table { width: 100%; border-collapse: collapse; }
+        td { border: 1px solid #aaa; padding: 10px; white-space: pre-wrap; }
+        td:first-child { width: 35%; font-weight: bold; }
+        @page { size: A4; margin: 14mm; }
+      </style></head><body>
+      <h1>TAMBRA task sheet</h1>
+      <table>${rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join('')}</table>
+      </body></html>`);
+    win.document.close();
+    win.focus();
+    setTimeout(() => win.print(), 300);
+  }
+
   // RECORD CUSTOMER PAYMENT
   async function recordPayment(e: React.FormEvent) {
     e.preventDefault();
@@ -1832,13 +1887,14 @@ export default function Home() {
                             >
                               Download expense CSV
                             </button>
+
                             <button
-  type="button"
-  onClick={downloadFinancialPdf}
-  className="rounded-lg bg-stone-950 text-white px-4 py-3 text-sm"
->
-  Download financial PDF
-</button>
+                              type="button"
+                              onClick={downloadFinancialPdf}
+                              className="rounded-lg bg-stone-950 text-white px-4 py-3 text-sm"
+                            >
+                              Download financial PDF
+                            </button>
                           </div>
                         </>
                       )}
@@ -2870,6 +2926,14 @@ export default function Home() {
 
                           {isManager && (
                             <div className="border-t border-stone-200 mt-4 pt-3">
+                              <button
+                                type="button"
+                                onClick={() => downloadTaskPdf(task)}
+                                className="rounded-lg bg-stone-950 text-white px-4 py-2 text-sm font-medium mr-2"
+                              >
+                                Task PDF
+                              </button>
+
                               {task.status !== 'done' && (
                                 <button
                                   type="button"
