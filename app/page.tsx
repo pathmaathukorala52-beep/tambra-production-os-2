@@ -163,6 +163,8 @@ export default function Home() {
   // CUSTOMER ORDER FORM
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
+  const [customerId, setCustomerId] = useState('');
+  const [savedCustomers, setSavedCustomers] = useState<Customer[]>([]);
   const [productName, setProductName] =
     useState('Premium Heavyweight T-shirt');
   const [colour, setColour] = useState('');
@@ -353,6 +355,30 @@ export default function Home() {
     if (profile && supabase) loadOrders();
   }, [profile, supabase]);
 
+  async function loadSavedCustomers() {
+    if (!supabase) return;
+    const { data, error } = await supabase
+      .from('customers')
+      .select('id,name,phone')
+      .order('name');
+    if (error) {
+      setStatus('Could not load customers: ' + error.message);
+      return;
+    }
+    setSavedCustomers((data || []) as Customer[]);
+  }
+
+  useEffect(() => {
+    if (profile && page === 'new-order') loadSavedCustomers();
+  }, [profile, page]);
+
+  function chooseCustomer(id: string) {
+    const found = savedCustomers.find(c => c.id === id);
+    setCustomerId(id);
+    setCustomerName(found?.name || '');
+    setCustomerPhone(found?.phone || '');
+  }
+
   async function createOrder(e: React.FormEvent) {
     e.preventDefault();
 
@@ -378,18 +404,32 @@ export default function Home() {
 
       if (!user) throw new Error('Please sign in again.');
 
-      const { data: customer, error: customerError } =
-        await supabase
-          .from('customers')
-          .insert({
-            organization_id: profile.organization_id,
-            name: customerName.trim(),
-            phone: customerPhone.trim() || null
-          })
-          .select('id')
-          .single();
+      // Reuse a saved customer; create one only for a new name
+      let orderCustomerId = customerId;
 
-      if (customerError) throw customerError;
+      if (!orderCustomerId) {
+        const { data: customer, error: customerError } =
+          await supabase
+            .from('customers')
+            .insert({
+              organization_id: profile.organization_id,
+              name: customerName.trim(),
+              phone: customerPhone.trim() || null
+            })
+            .select('id')
+            .single();
+
+        if (customerError) throw customerError;
+
+        orderCustomerId = customer.id;
+        // A retry after a failed order reuses this customer
+        setSavedCustomers(list => [...list, {
+          id: customer.id,
+          name: customerName.trim(),
+          phone: customerPhone.trim() || null
+        }]);
+        setCustomerId(customer.id);
+      }
 
       const orderNumber =
         'TMB-' +
@@ -400,7 +440,7 @@ export default function Home() {
           .from('orders')
           .insert({
             organization_id: profile.organization_id,
-            customer_id: customer.id,
+            customer_id: orderCustomerId,
             order_number: orderNumber,
             product_name: productName.trim(),
             status: 'quote',
@@ -440,6 +480,7 @@ export default function Home() {
       }
 
       setStatus('Order ' + orderNumber + ' saved successfully.');
+      setCustomerId('');
       setCustomerName('');
       setCustomerPhone('');
       setColour('');
@@ -2643,11 +2684,27 @@ export default function Home() {
                 >
                   <div>
                     <h3 className="font-semibold mb-3">Customer details</h3>
+                    <label className="block text-sm mb-3">
+                      Saved customer
+                      <select
+                        value={customerId}
+                        onChange={e => chooseCustomer(e.target.value)}
+                        className={inputClass}
+                      >
+                        <option value="">+ New customer</option>
+                        {savedCustomers.map(c => (
+                          <option key={c.id} value={c.id}>
+                            {c.name}{c.phone ? ' (' + c.phone + ')' : ''}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
                     <label className="block text-sm">
                       Customer name *
                       <input
                         required
                         value={customerName}
+                        readOnly={Boolean(customerId)}
                         onChange={e => setCustomerName(e.target.value)}
                         className={inputClass}
                         placeholder="Customer or company name"
@@ -2657,6 +2714,7 @@ export default function Home() {
                       Phone number
                       <input
                         value={customerPhone}
+                        readOnly={Boolean(customerId)}
                         onChange={e => setCustomerPhone(e.target.value)}
                         className={inputClass}
                         placeholder="Customer phone number"
